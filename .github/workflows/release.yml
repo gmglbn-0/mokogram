@@ -14,12 +14,33 @@ permissions:
   contents: write
 
 jobs:
-  build-release:
-    name: Build & Publish Mokogram APK
+  build-apk:
+    name: Build (${{ matrix.flavor }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: latest
+            task_flavor: Latest
+            use_legacy_ndk: false
+          - flavor: qrs
+            task_flavor: Qrs
+            use_legacy_ndk: false
+          - flavor: nop
+            task_flavor: Nop
+            use_legacy_ndk: false
+          - flavor: marshmallow
+            task_flavor: Marshmallow
+            use_legacy_ndk: false
+          - flavor: lollipop
+            task_flavor: Lollipop
+            use_legacy_ndk: false
+          - flavor: legacy
+            task_flavor: Legacy
+            use_legacy_ndk: true
     env:
       WORKTREE: /tmp/tgx-worktree
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,10 +51,22 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 21 (Android toolchain)
+        id: jdk21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Set up JDK 25 (buildSrc)
+        id: jdk25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install native build tools (nasm)
+        run: sudo apt-get update && sudo apt-get install -y nasm
 
       - run: pnpm install --frozen-lockfile || pnpm install
 
@@ -44,7 +77,11 @@ jobs:
         run: |
           set -euo pipefail
           get_prop() { grep "^$1=" "$WORKTREE/version.properties" | cut -d= -f2-; }
-          NDK_VERSION=$(get_prop version.ndk_primary)
+          if [ "${{ matrix.use_legacy_ndk }}" = "true" ]; then
+            NDK_VERSION=$(get_prop version.ndk_legacy)
+          else
+            NDK_VERSION=$(get_prop version.ndk_primary)
+          fi
           CMAKE_VERSION=$(get_prop version.cmake)
           RUST_VERSION=$(get_prop version.rust)
 
@@ -61,17 +98,18 @@ jobs:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          GRADLE_OPTS: -Dorg.gradle.java.installations.paths=${{ steps.jdk25.outputs.path }},${{ steps.jdk21.outputs.path }}
         run: |
           set -euo pipefail
           KEYSTORE_LINE=""
-          BUILD_TASK=":app:assembleLatestDebug"
-          APK_GLOB="$WORKTREE/app/build/outputs/apk/latest/debug/*.apk"
+          BUILD_VARIANT="Debug"
+          BUILD_DIR="debug"
 
           if [ -n "${KEYSTORE_BASE64:-}" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$WORKTREE/release.jks"
             KEYSTORE_LINE="keystore.file=$WORKTREE/release.jks"
-            BUILD_TASK=":app:assembleLatestRelease"
-            APK_GLOB="$WORKTREE/app/build/outputs/apk/latest/release/*.apk"
+            BUILD_VARIANT="Release"
+            BUILD_DIR="release"
           fi
 
           cat > "$WORKTREE/local.properties" <<EOF
@@ -85,12 +123,47 @@ jobs:
           tgx.extension=none
           EOF
 
-          pnpm run gradle --worktree "$WORKTREE" -- "$BUILD_TASK"
-          echo "APK_GLOB=$APK_GLOB" >> "$GITHUB_ENV"
+          EXTRA_ARGS=""
+          if [ "${{ matrix.use_legacy_ndk }}" = "true" ]; then
+            EXTRA_ARGS="-PuseLegacyNdk=true"
+          fi
+
+          pnpm run gradle --worktree "$WORKTREE" -- ":app:assemble${{ matrix.task_flavor }}${BUILD_VARIANT}" $EXTRA_ARGS
+
+          mkdir -p "$RUNNER_TEMP/apks"
+          cp "$WORKTREE/app/build/outputs/apk/${{ matrix.flavor }}/${BUILD_DIR}"/*.apk "$RUNNER_TEMP/apks/"
+          ls -lh "$RUNNER_TEMP/apks/"
+
+      - name: Upload built APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-${{ matrix.flavor }}
+          path: ${{ runner.temp }}/apks/*.apk
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-apk
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all flavor APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: apks-*
+          path: release-apks
+          merge-multiple: true
+
+      - name: List release artifacts
+        run: ls -lh release-apks/
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           generate_release_notes: true
-          files: ${{ env.APK_GLOB }}
+          prerelease: ${{ contains(env.RELEASE_TAG, 'debug') || secrets.KEYSTORE_BASE64 == '' }}
+          files: release-apks/*.apk
