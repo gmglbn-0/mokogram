@@ -47,7 +47,7 @@
     <string name="moko_pref_phase_note">Changes apply immediately to new views, uploads, and message menus.</string>
 
     <string name="moko_drawer_title">Navigation drawer</string>
-    <string name="moko_drawer_hint">Tap to toggle visibility. Long-press an item to move it up or down. Re-open the drawer to apply.</string>
+    <string name="moko_drawer_hint">Tap to toggle visibility. Drag the handle or long-press an item to reorder. Re-open the drawer to apply.</string>
     <string name="moko_drawer_move_up">Move up</string>
     <string name="moko_drawer_move_down">Move down</string>
     <string name="moko_drawer_reset">Reset drawer order &amp; visibility</string>
