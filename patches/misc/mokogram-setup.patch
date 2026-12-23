@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 16:45:21 +0400
+Subject: misc: wire mokogram fork sources and default branding
+
+---
+ app/build.gradle.kts             | 5 ++++-
+ app/src/main/AndroidManifest.xml | 8 ++++----
+ local.properties.sample          | 4 ++--
+ 3 files changed, 10 insertions(+), 7 deletions(-)
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 0000000..0000000 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -632,6 +632,9 @@ android {
+     // TODO: Exclude in FOSS variant
+     kotlin.directories += "src/google/main/java"
+     java.directories += "src/google/main/java"
++    kotlin.directories += "src/moko/kotlin"
++    java.directories += "src/moko/java"
++    res.directories += "src/moko/res"
+   }
+ 
+   lint {
+@@ -1343,7 +1346,7 @@ dependencies {
+ }
+ 
+ if (!config.isExperimentalBuild) {
+-  if (customGoogleServices == null) {
++  if (customGoogleServices == null && hasFirebaseMessaging) {
+     apply(plugin = libs.plugins.google.services.get().pluginId)
+   }
+   if (config.isHuaweiBuild) {
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 0000000..0000000 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -128,10 +128,10 @@
+     android:fullBackupContent="false"
+     android:dataExtractionRules="@xml/data_extraction_rules"
+     android:hardwareAccelerated="true"
+-    android:icon="@mipmap/app_launcher"
++    android:icon="@mipmap/moko_launcher"
+     android:label="@string/AppName"
+     android:largeHeap="true"
+-    android:roundIcon="@mipmap/app_launcher_round"
++    android:roundIcon="@mipmap/moko_launcher_round"
+     android:supportsRtl="true"
+     android:theme="@style/AppTheme"
+     android:requestLegacyExternalStorage="true"
+@@ -430,9 +430,9 @@
+         <data android:host="telegram.dog"/>
+       </intent-filter>
+       <intent-filter
+-        android:icon="@mipmap/app_launcher_round"
++        android:icon="@mipmap/moko_launcher_round"
+         android:priority="1"
+-        android:roundIcon="@mipmap/app_launcher_round">
++        android:roundIcon="@mipmap/moko_launcher_round">
+         <action android:name="android.intent.action.VIEW" />
+ 
+         <category android:name="android.intent.category.BROWSABLE" />
+diff --git a/local.properties.sample b/local.properties.sample
+index 0000000..0000000 100644
+--- a/local.properties.sample
++++ b/local.properties.sample
+@@ -23,10 +23,10 @@ keystore.file=
+ google_services.file=
+ 
+ ## Package name
+-app.id=org.example.tgx
++app.id=dev.mokogram.app
+ 
+ ## Project name
+-app.name=TGX Example
++app.name=Mokogram
+ 
+ ## Link to the app's website. If unavailable, link to the market page could be used.
+ app.download_url=https://telegram.org/dlx

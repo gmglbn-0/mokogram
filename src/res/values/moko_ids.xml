@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="moko_controller_settings" type="id" />
+    <item name="moko_controller_drawer_settings" type="id" />
+    <item name="moko_controller_downloads" type="id" />
+
+    <item name="moko_btn_settings" type="id" />
+    <item name="moko_btn_hide_phone" type="id" />
+    <item name="moko_btn_square_avatars" type="id" />
+    <item name="moko_btn_sticker_timestamps" type="id" />
+    <item name="moko_btn_sticker_scale" type="id" />
+    <item name="moko_btn_high_res_photos" type="id" />
+    <item name="moko_btn_message_details" type="id" />
+    <item name="moko_btn_declutter_ui" type="id" />
+    <item name="moko_btn_vpn_bypass" type="id" />
+    <item name="moko_btn_background_connection" type="id" />
+    <item name="moko_btn_drawer_settings" type="id" />
+    <item name="moko_btn_downloads" type="id" />
+    <item name="moko_btn_bot_login" type="id" />
+    <item name="moko_btn_about" type="id" />
+    <item name="moko_btn_reset" type="id" />
+
+    <item name="moko_btn_drawer_contacts" type="id" />
+    <item name="moko_btn_drawer_calls" type="id" />
+    <item name="moko_btn_drawer_saved" type="id" />
+    <item name="moko_btn_drawer_downloads" type="id" />
+    <item name="moko_btn_drawer_invite" type="id" />
+    <item name="moko_btn_drawer_help" type="id" />
+    <item name="moko_btn_drawer_night" type="id" />
+    <item name="moko_btn_drawer_reset" type="id" />
+
+    <item name="moko_btn_download_item" type="id" />
+    <item name="moko_btn_download_refresh" type="id" />
+
+    <item name="moko_btn_personal_channel" type="id" />
+    <item name="moko_btn_profile_music" type="id" />
+</resources>
