@@ -49,6 +49,9 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_btn_message_seconds -> {
             view.toggler.setRadioEnabled(MokoPrefs.isShowMessageSecondsEnabled(context), isUpdate)
           }
+          R.id.moko_btn_service_message_time -> {
+            view.toggler.setRadioEnabled(MokoPrefs.isServiceMessageTimeEnabled(context), isUpdate)
+          }
           R.id.moko_btn_sticker_scale -> {
             view.setData("${MokoPrefs.getStickerScalePercent(context)}%")
           }
@@ -91,6 +94,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_sticker_timestamps, 0, R.string.moko_pref_sticker_timestamps),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_message_seconds, 0, R.string.moko_pref_message_seconds),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_service_message_time, 0, R.string.moko_pref_service_message_time),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_sticker_scale, 0, R.string.moko_pref_sticker_scale),
       ListItem(ListItem.TYPE_SEPARATOR),
@@ -145,6 +150,9 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       R.id.moko_btn_message_seconds -> {
         MokoPrefs.setShowMessageSecondsEnabled(context, adapter.toggleView(v))
       }
+      R.id.moko_btn_service_message_time -> {
+        MokoPrefs.setServiceMessageTimeEnabled(context, adapter.toggleView(v))
+      }
       R.id.moko_btn_sticker_scale -> {
         val presets = intArrayOf(50, 75, 100, 125, 150)
         val labels = presets.map { "$it%" }.toTypedArray()
@@ -173,6 +181,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
         adapter.updateValuedSettingById(R.id.moko_btn_high_res_photos)
         adapter.updateValuedSettingById(R.id.moko_btn_sticker_timestamps)
         adapter.updateValuedSettingById(R.id.moko_btn_message_seconds)
+        adapter.updateValuedSettingById(R.id.moko_btn_service_message_time)
         adapter.updateValuedSettingById(R.id.moko_btn_sticker_scale)
         adapter.updateValuedSettingById(R.id.moko_btn_message_details)
         adapter.updateValuedSettingById(R.id.moko_btn_vpn_bypass)

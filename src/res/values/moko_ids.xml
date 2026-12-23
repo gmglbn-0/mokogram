@@ -9,6 +9,7 @@
     <item name="moko_btn_square_avatars" type="id" />
     <item name="moko_btn_sticker_timestamps" type="id" />
     <item name="moko_btn_message_seconds" type="id" />
+    <item name="moko_btn_service_message_time" type="id" />
     <item name="moko_btn_sticker_scale" type="id" />
     <item name="moko_btn_high_res_photos" type="id" />
     <item name="moko_btn_message_details" type="id" />

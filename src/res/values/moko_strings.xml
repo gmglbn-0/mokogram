@@ -13,6 +13,7 @@
     <string name="moko_pref_high_res_photos">High-resolution photo uploads (2560px)</string>
     <string name="moko_pref_sticker_timestamps">Hide timestamps on stickers</string>
     <string name="moko_pref_message_seconds">Show seconds on messages</string>
+    <string name="moko_pref_service_message_time">Show time on service messages</string>
     <string name="moko_pref_sticker_scale">Sticker size</string>
     <string name="moko_pref_message_details">Show detailed message info</string>
     <string name="moko_pref_declutter_ui">Declutter UI hints and banners</string>

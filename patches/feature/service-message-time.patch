@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:21:56 +0400
+Subject: feature: show inline timestamp on service messages when enabled
+
+---
+ .../challegram/data/TGMessageServiceImpl.java | 21 +++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessageServiceImpl.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessageServiceImpl.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessageServiceImpl.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessageServiceImpl.java
+@@ -238,6 +238,27 @@ abstract class TGMessageServiceImpl extends TGMessage {
+       textCreator != null ?
+         textCreator.createText() :
+         FormattedText.valueOfEmpty();
++    if (!formattedText.isEmpty() && getDate() != 0 && dev.mokogram.MokoPrefs.isServiceMessageTimeEnabled(org.thunderdog.challegram.unsorted.AppContext.get())) {
++      String suffix = " ·\u00A0" + Lang.messageTime(getDate(), TimeUnit.SECONDS);
++      TextEntityCustom timeEntity = new TextEntityCustom(
++        controller(),
++        tdlib,
++        suffix,
++        0, suffix.length(),
++        0,
++        openParameters()
++      );
++      timeEntity.setCustomColorSet(new TextColorSetOverride(defaultTextColorSet()) {
++        @Override
++        public int defaultTextColor () {
++          if (useBubbles()) {
++            return ColorUtils.alphaColor(0.68f, super.defaultTextColor());
++          }
++          return Theme.textDecentColor();
++        }
++      });
++      formattedText = FormattedText.concat("", formattedText, new FormattedText(suffix, new TextEntity[] {timeEntity}));
++    }
+     if (this.lastAvailWidth == availWidth && this.currentText != null && this.currentText.equals(formattedText)) {
+       return;
+     }
