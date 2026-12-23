@@ -1,2 +1,3 @@
 misc/mokogram-setup.patch
 hooks/settings-entry.patch
+feature/message-details.patch
