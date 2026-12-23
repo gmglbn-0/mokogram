@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit
  * flush above the Info rows (no shadow gap between channel and @username).
  *
  * Variant 3 layout:
- * - Left 72dp column: 42dp channel avatar centered on the same axis as profile icons
- * - Right column (aligned strictly at 72dp):
+ * - Left 73dp column: 36dp channel avatar centered on the 30dp axis of profile icons (12dp start margin)
+ * - Right column (aligned strictly at 73dp, matching SettingView):
  *   - Row 1: Channel title + compact subscriber count pill (with right padding to clear the FAB)
  *   - Row 2: 1-line last post preview (left) + last post timestamp (right)
  */
@@ -87,13 +87,15 @@ class MokoPersonalChannelView(
     RippleSupport.setSimpleWhiteBackground(this, themeProvider)
     themeProvider.addThemeInvalidateListener(this)
 
-    // Left 72dp column so text aligns pixel-perfectly with @username / Birthday / Bio
+    // Left 73dp column matching SettingView; 36dp avatar at 12dp start margin centers on the 30dp icon axis
     val avatarContainer = FrameLayout(context).apply {
-      layoutParams = LayoutParams(Screen.dp(72f), ViewGroup.LayoutParams.MATCH_PARENT)
+      layoutParams = LayoutParams(Screen.dp(73f), ViewGroup.LayoutParams.MATCH_PARENT)
     }
     avatarView = AvatarView(context).apply {
-      val size = Screen.dp(42f)
-      layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
+      val size = Screen.dp(36f)
+      layoutParams = FrameLayout.LayoutParams(size, size, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+        marginStart = Screen.dp(12f)
+      }
     }
     avatarContainer.addView(avatarView)
     addView(avatarContainer)

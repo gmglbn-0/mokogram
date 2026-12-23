@@ -80,7 +80,7 @@ class MokoProfileMusicView(
     val row = LinearLayout(context).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
-      setPadding(Screen.dp(16f), 0, Screen.dp(16f), 0)
+      setPaddingRelative(Screen.dp(12f), 0, Screen.dp(16f), 0)
       layoutParams = LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT
@@ -92,10 +92,10 @@ class MokoProfileMusicView(
       setColor(Theme.getColor(ColorId.textLink))
     }
 
-    val btnSize = Screen.dp(38f)
+    val btnSize = Screen.dp(36f)
     playButton = ImageView(context).apply {
       layoutParams = LinearLayout.LayoutParams(btnSize, btnSize).apply {
-        marginEnd = Screen.dp(14f)
+        marginEnd = Screen.dp(25f)
       }
       scaleType = ImageView.ScaleType.CENTER
       background = playBgDrawable
