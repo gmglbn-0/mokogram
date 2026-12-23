@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:35:50 +0400
+Subject: feature: register Monet Light, Dark, and AMOLED dynamic themes
+
+---
+ .../thunderdog/challegram/theme/TGBackground.java  |  3 +++
+ .../org/thunderdog/challegram/theme/Theme.java     |  3 +++
+ .../thunderdog/challegram/theme/ThemeManager.java  | 14 +++++++++++++-
+ .../org/thunderdog/challegram/theme/ThemeSet.java  |  3 +++
+ 4 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/theme/TGBackground.java b/app/src/main/java/org/thunderdog/challegram/theme/TGBackground.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/theme/TGBackground.java
++++ b/app/src/main/java/org/thunderdog/challegram/theme/TGBackground.java
+@@ -237,6 +237,9 @@ public class TGBackground {
+   }
+ 
+   public static int getDefaultWallpaperId (final @ThemeId int themeId) {
++    if (dev.mokogram.theme.MokoMonetThemes.isMonetTheme(themeId)) {
++      return 0;
++    }
+     switch (themeId) {
+       case ThemeId.TEMPORARY:
+       case ThemeId.CUSTOM:
+diff --git a/app/src/main/java/org/thunderdog/challegram/theme/Theme.java b/app/src/main/java/org/thunderdog/challegram/theme/Theme.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/theme/Theme.java
++++ b/app/src/main/java/org/thunderdog/challegram/theme/Theme.java
+@@ -228,6 +228,9 @@ public class Theme {
+   //
+   @ColorId
+   public static int getCircleColorId (@ThemeId int themeId) {
++    if (dev.mokogram.theme.MokoMonetThemes.isMonetTheme(themeId)) {
++      return dev.mokogram.theme.MokoMonetThemes.getCircleColorId(themeId);
++    }
+     switch (themeId) {
+       case ThemeId.NONE:
+       case ThemeId.TEMPORARY:
+diff --git a/app/src/main/java/org/thunderdog/challegram/theme/ThemeManager.java b/app/src/main/java/org/thunderdog/challegram/theme/ThemeManager.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/theme/ThemeManager.java
++++ b/app/src/main/java/org/thunderdog/challegram/theme/ThemeManager.java
+@@ -83,6 +83,9 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
+ 
+   @StringRes
+   public static int getBuiltinThemeName (@ThemeId final int themeId) {
++    if (dev.mokogram.theme.MokoMonetThemes.isMonetTheme(themeId)) {
++      return dev.mokogram.theme.MokoMonetThemes.getThemeNameRes(themeId);
++    }
+     switch (themeId) {
+       case ThemeId.TEMPORARY:
+       case ThemeId.NONE:
+@@ -155,10 +158,13 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
+       ThemeId.NIGHT_BLUE,
+       ThemeId.NIGHT_BLACK
+     };
+-    List<ThemeInfo> themes = new ArrayList<>(builtInThemeIds.length);
++    List<ThemeInfo> themes = new ArrayList<>(builtInThemeIds.length + 3);
+     for (int themeId : builtInThemeIds) {
+       themes.add(new ThemeInfo(themeId));
+     }
++    for (int themeId : dev.mokogram.theme.MokoMonetThemes.getMonetThemeIds()) {
++      themes.add(new ThemeInfo(themeId));
++    }
+     return themes;
+   }
+ 
+@@ -495,6 +501,9 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
+   }
+ 
+   public static int saveThemeId (@ThemeId int themeId) {
++    if (dev.mokogram.theme.MokoMonetThemes.isMonetTheme(themeId)) {
++      return themeId;
++    }
+     switch (themeId) {
+       case ThemeId.BLACK_WHITE:
+       case ThemeId.NIGHT_BLUE:
+@@ -622,6 +631,9 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
+ 
+   @ThemeId
+   public static int restoreThemeId (Settings prefs, int savedThemeId, boolean allowCustom) {
++    if (dev.mokogram.theme.MokoMonetThemes.isMonetTheme(savedThemeId)) {
++      return savedThemeId;
++    }
+     switch (savedThemeId) {
+       case ThemeId.BLUE:
+       case ThemeId.NIGHT_BLACK:
+diff --git a/app/src/main/java/org/thunderdog/challegram/theme/ThemeSet.java b/app/src/main/java/org/thunderdog/challegram/theme/ThemeSet.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/theme/ThemeSet.java
++++ b/app/src/main/java/org/thunderdog/challegram/theme/ThemeSet.java
+@@ -68,6 +68,9 @@ public class ThemeSet {
+   private static ThemeDelegate[] builtinThemes;
+ 
+   public static ThemeDelegate getBuiltinTheme (@ThemeId int themeId) {
++    if (dev.mokogram.theme.MokoMonetThemes.isMonetTheme(themeId)) {
++      return dev.mokogram.theme.MokoMonetThemes.getTheme(themeId);
++    }
+     if (themeId <= ThemeId.NONE)
+       throw new IllegalArgumentException("themeId == " + themeId);
+     if (builtinThemes == null) {
