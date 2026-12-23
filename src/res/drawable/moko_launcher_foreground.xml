@@ -10,21 +10,21 @@
         android:fillColor="#00000000"
         android:pathData="M31,41 L50,41"
         android:strokeWidth="4.6"
-        android:strokeColor="@color/moko_launcher_fg"
+        android:strokeColor="#F5F7FA"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:fillColor="#00000000"
         android:pathData="M27,53 L53,53"
         android:strokeWidth="4.6"
-        android:strokeColor="@color/moko_launcher_fg"
+        android:strokeColor="#F5F7FA"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:fillColor="#00000000"
         android:pathData="M40,41 L40,64 Q40,69 45,69 L51,69"
         android:strokeWidth="4.6"
-        android:strokeColor="@color/moko_launcher_fg"
+        android:strokeColor="#F5F7FA"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
@@ -33,14 +33,14 @@
         android:fillColor="#00000000"
         android:pathData="M61,41 L79,41 L79,69"
         android:strokeWidth="4.6"
-        android:strokeColor="@color/moko_launcher_fg"
+        android:strokeColor="#F5F7FA"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:fillColor="#00000000"
         android:pathData="M60,69 L79,69"
         android:strokeWidth="4.6"
-        android:strokeColor="@color/moko_launcher_fg"
+        android:strokeColor="#F5F7FA"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 </vector>
