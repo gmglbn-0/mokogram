@@ -1,13 +1,9 @@
 package dev.mokogram
 
-import android.app.AlertDialog
-import android.widget.ScrollView
-import android.widget.TextView
 import org.drinkless.tdlib.TdApi
 import org.thunderdog.challegram.R
 import org.thunderdog.challegram.core.Lang
 import org.thunderdog.challegram.navigation.ViewController
-import org.thunderdog.challegram.tool.Screen
 import org.thunderdog.challegram.tool.UI
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -145,27 +141,27 @@ object MessageDetails {
 
   @JvmStatic
   fun show(controller: ViewController<*>, msg: TdApi.Message) {
-    val context = controller.context()
     val text = buildSummary(msg)
 
-    val tv = TextView(context).apply {
-      setText(text)
-      setTextIsSelectable(true)
-      textSize = 14f
-      val pad = Screen.dp(20f)
-      setPadding(pad, Screen.dp(12f), pad, Screen.dp(8f))
-    }
-    val scroll = ScrollView(context).apply {
-      addView(tv)
-    }
+    val options = ViewController.Options.Builder()
+      .title(Lang.getString(R.string.moko_message_details_title))
+      .info(text)
+      .item(
+        ViewController.OptionItem(
+          R.id.btn_copyText,
+          Lang.getString(R.string.Copy),
+          ViewController.OptionColor.NORMAL,
+          R.drawable.baseline_content_copy_24
+        )
+      )
+      .cancelItem()
+      .build()
 
-    AlertDialog.Builder(context)
-      .setTitle(Lang.getString(R.string.moko_message_details_title))
-      .setView(scroll)
-      .setPositiveButton(android.R.string.copy) { _, _ ->
+    controller.showOptions(options) { _, id ->
+      if (id == R.id.btn_copyText) {
         UI.copyText(text, R.string.moko_message_details_copied)
       }
-      .setNegativeButton(android.R.string.ok, null)
-      .show()
+      true
+    }
   }
 }
