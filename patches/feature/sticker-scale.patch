@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:28:30 +0400
+Subject: feature: support customizable sticker scale percentage
+
+---
+ .../java/org/thunderdog/challegram/data/TGMessageSticker.java   | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessageSticker.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessageSticker.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessageSticker.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessageSticker.java
+@@ -519,7 +519,7 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
+   @Override
+   protected void buildContent (int origMaxWidth) {
+     final TdApi.Sticker sticker = getBaseSticker();
+-    float max = Screen.dp(useForward() ? MAX_STICKER_FORWARD_SIZE : MAX_STICKER_SIZE);
++    float max = Screen.dp(useForward() ? MAX_STICKER_FORWARD_SIZE : MAX_STICKER_SIZE) * (dev.mokogram.MokoPrefs.getStickerScalePercent(org.thunderdog.challegram.unsorted.AppContext.get()) / 100f);
+     if (specialType != SPECIAL_TYPE_NONE || (sticker != null && sticker.setId == TdConstants.TELEGRAM_ANIMATED_EMOJI_STICKER_SET_ID)) { // TODO check for dice sticker set id
+       max *= ANIMATED_EMOJI_ZOOM;
+     }
