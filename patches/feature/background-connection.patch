@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:28:54 +0400
+Subject: feature: optional persistent background connection toggle
+
+---
+ app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+@@ -923,7 +923,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
+   }
+ 
+   private boolean checkKeepAlive () {
+-    boolean keepAlive = havePendingNotifications || hasUnprocessedPushes;
++    boolean keepAlive = havePendingNotifications || hasUnprocessedPushes || dev.mokogram.MokoPrefs.isBackgroundConnectionEnabled(org.thunderdog.challegram.unsorted.AppContext.get());
+     if (this.keepAlive != keepAlive) {
+       this.keepAlive = keepAlive;
+       context().setKeepAlive(accountId, keepAlive);
