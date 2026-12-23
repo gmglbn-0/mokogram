@@ -1,0 +1,475 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import fs from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import process from 'node:process'
+import { glob } from 'tinyglobby'
+import { $, chalk } from 'zx'
+import {
+  forkSyncFiles,
+  getWorktreeDir,
+  rootDir,
+  seriesFile,
+  skippedSubmodules,
+  type SubmodulePatch,
+  submodulePatches,
+  upstreamCommitFile,
+  upstreamUrl,
+} from './config.js'
+
+$.verbose = false
+
+function findGitBash() {
+  try {
+    const execPath = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim()
+    const bash = resolve(execPath, '../../../bin/bash.exe')
+    return existsSync(bash) ? bash : null
+  } catch {
+    return null
+  }
+}
+
+if (process.platform === 'win32') {
+  const gitBash = findGitBash()
+  if (gitBash) {
+    $.shell = gitBash
+    $.prefix = 'set -euo pipefail;'
+  } else if ($.shell === true) {
+    throw new Error('No bash found: install Git for Windows')
+  }
+
+  $.quote = (arg) => {
+    if (arg === '') return '\'\''
+    if (/^[\w/.\-@:=]+$/.test(arg)) return arg
+    return `'${arg.replaceAll('\'', '\'"\'"\'').replace(/\\+(?!["\\])/g, m => m + m)}'`
+  }
+}
+
+export function step(message: string) {
+  console.log(`${chalk.blue('==>')} ${message}`)
+}
+
+export function success(message: string) {
+  console.log(`${chalk.green('ok')} ${message}`)
+}
+
+export function warn(message: string) {
+  console.log(`${chalk.yellow('warn')} ${message}`)
+}
+
+export function cd(cwd: string) {
+  return $({ cwd })
+}
+
+export function extractWorktreeArg(args: string[]): { worktreeDir: string, rest: string[] } {
+  const rest: string[] = []
+  let override: string | undefined
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--worktree' && i + 1 < args.length) {
+      override = args[++i]
+    } else if (arg.startsWith('--worktree=')) {
+      override = arg.slice('--worktree='.length)
+    } else {
+      rest.push(arg)
+    }
+  }
+
+  return { worktreeDir: getWorktreeDir(override), rest }
+}
+
+export function resolveFromRoot(input: string | undefined, fallback?: string) {
+  if (!input) {
+    if (fallback) {
+      return fallback
+    }
+    throw new Error('Missing required path argument')
+  }
+  return isAbsolute(input) ? input : resolve(rootDir, input)
+}
+
+export async function readPinnedUpstreamCommit() {
+  const value = (await fs.readFile(upstreamCommitFile, 'utf8')).trim()
+  if (!/^[0-9a-f]{7,40}$/i.test(value)) {
+    throw new Error(`Set ${relative(rootDir, upstreamCommitFile)} to a valid commit hash first`)
+  }
+  return value
+}
+
+export async function writePinnedUpstreamCommit(commit: string) {
+  await fs.writeFile(upstreamCommitFile, `${commit}\n`)
+}
+
+export async function ensureEmptyCloneTarget(targetDir: string) {
+  if (!existsSync(targetDir)) {
+    return
+  }
+  const entries = await fs.readdir(targetDir)
+  if (entries.length > 0 && !entries.includes('.git')) {
+    throw new Error(`Target exists and is not empty: ${targetDir}`)
+  }
+}
+
+export async function ensureDir(dir: string) {
+  await fs.mkdir(dir, { recursive: true })
+}
+
+export async function cloneUpstream(targetDir: string, commit: string, shallow = false) {
+  await ensureEmptyCloneTarget(targetDir)
+  if (shallow) {
+    step(`Fetching upstream ${commit} into ${targetDir}`)
+    await ensureDir(targetDir)
+    const git = cd(targetDir)
+    await git`git init -q`
+    await git`git remote add upstream ${upstreamUrl}`
+    await git`git fetch --depth 1 upstream ${commit}`
+    await git`git checkout FETCH_HEAD`
+    return
+  }
+  if (!existsSync(join(targetDir, '.git'))) {
+    step(`Cloning upstream into ${targetDir}`)
+    await $`git clone ${upstreamUrl} ${targetDir}`
+  } else {
+    step(`Reusing existing checkout in ${targetDir}`)
+  }
+  await ensureUpstreamRemote(targetDir)
+  const git = cd(targetDir)
+  const known = await $({ cwd: targetDir, nothrow: true })`git cat-file -e ${commit}^{commit}`
+  if (known.exitCode !== 0) {
+    step(`Fetching upstream ${commit}`)
+    await git`git fetch upstream ${commit}`
+  }
+  step(`Checking out ${commit}`)
+  await git`git checkout ${commit}`
+}
+
+export async function ensureUpstreamRemote(repoDir: string) {
+  const git = cd(repoDir)
+  const remotes = (await git`git remote`)
+    .stdout
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+
+  if (remotes.includes('upstream')) {
+    return
+  }
+
+  if (remotes.includes('origin')) {
+    step('Renaming origin remote to upstream')
+    await git`git remote rename origin upstream`
+    return
+  }
+
+  step('Adding upstream remote')
+  await git`git remote add upstream ${upstreamUrl}`
+}
+
+export async function syncSubmodules(repoDir: string, excludedSubmodules: string[] = [], shallow = false) {
+  if (!existsSync(join(repoDir, '.gitmodules'))) {
+    return false
+  }
+
+  const git = cd(repoDir)
+  const paths = ['.', ...excludedSubmodules.map(path => `:(exclude)${path}`)]
+  const stale = (await git`git submodule status -- ${paths}`)
+    .stdout
+    .split(/\r?\n/)
+    .filter(line => line.length > 0 && line[0] !== ' ')
+
+  if (stale.length === 0) {
+    return false
+  }
+
+  const stalePaths = new Set(stale.map(line => line.slice(1).trim().split(/\s+/)[1]))
+  for (const { submodule, patch } of [...submodulePatches].reverse()) {
+    if (!stalePaths.has(submodule)) continue
+    const submoduleGit = cd(join(repoDir, submodule))
+    const applied = await submoduleGit`git apply --reverse --check ${patch}`.nothrow().quiet()
+    if (applied.exitCode === 0) await submoduleGit`git apply --reverse ${patch}`
+  }
+
+  step(`Syncing ${stale.length} submodule(s), this may take a while`)
+  const skips = skippedSubmodules.flatMap(name => ['-c', `submodule.${name}.update=none`])
+  const depth = shallow ? ['--depth', '1'] : ['--filter=blob:none']
+  await git`git ${skips} submodule update --init --recursive ${depth} -- ${paths}`
+
+  // Telegram X stores prebuilt TDLib/OpenSSL shared libraries in Git LFS inside submodules.
+  const hasLfs = (await $({ nothrow: true })`git lfs version`).exitCode === 0
+  if (hasLfs) {
+    step('Pulling Git LFS objects for submodules')
+    await git`git submodule foreach --recursive 'git lfs pull || true'`
+  } else {
+    warn('git-lfs not found in PATH; TDLib prebuilt .so files may be LFS pointers until git-lfs is installed')
+  }
+
+  return true
+}
+
+export async function applySubmodulePatches(repoDir: string, excludedSubmodules: string[] = []) {
+  let appliedAny = false
+
+  const grouped = new Map<string, SubmodulePatch[]>()
+  for (const entry of submodulePatches) {
+    const list = grouped.get(entry.submodule) ?? []
+    list.push(entry)
+    grouped.set(entry.submodule, list)
+  }
+
+  for (const [submodule, entries] of grouped) {
+    if (excludedSubmodules.includes(submodule)) continue
+    const dir = join(repoDir, submodule)
+    if (!existsSync(dir)) continue
+
+    const patches = entries.map(it => it.patch)
+    const state = await getSubmodulePatchState(dir, patches)
+    if (state === 'applied') continue
+    if (state === 'modified') {
+      throw new Error(`${submodule} has changes to patched files that match neither its pin nor its patches`)
+    }
+
+    step(`Patching ${submodule}`)
+    for (const patch of patches) await cd(dir)`git apply ${patch}`
+    appliedAny = true
+  }
+
+  return appliedAny
+}
+
+async function getSubmodulePatchState(dir: string, patches: string[]) {
+  const texts = await Promise.all(patches.map(patch => fs.readFile(patch, 'utf8')))
+  const paths = [...new Set(texts.flatMap(text => [...text.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].flatMap(m => [m[1], m[2]])))]
+  const indexDir = await fs.mkdtemp(join(tmpdir(), 'moko-index-'))
+  try {
+    const expected = $({ cwd: dir, env: { ...process.env, GIT_INDEX_FILE: join(indexDir, 'expected') } })
+    await expected`git read-tree HEAD`
+    for (const patch of patches) await expected`git apply --cached ${patch}`
+
+    const actual = $({ cwd: dir, env: { ...process.env, GIT_INDEX_FILE: join(indexDir, 'actual') } })
+    await actual`git read-tree HEAD`
+    await actual`git update-index --add --remove -- ${paths}`
+
+    const actualTree = (await actual`git write-tree`).stdout.trim()
+    if (actualTree === (await expected`git write-tree`).stdout.trim()) return 'applied'
+    if (actualTree === (await cd(dir)`git rev-parse HEAD^{tree}`).stdout.trim()) return 'pristine'
+    return 'modified'
+  } finally {
+    await fs.rm(indexDir, { recursive: true, force: true })
+  }
+}
+
+export function hasGitRepo(repoDir: string) {
+  return existsSync(join(repoDir, '.git'))
+}
+
+export async function hasStgitStack(repoDir: string, branch: string) {
+  const result = await $({ cwd: repoDir, nothrow: true })`git show-ref --verify --quiet refs/stacks/${branch}`
+  return result.exitCode === 0
+}
+
+export async function getCurrentBranch(repoDir: string) {
+  const result = await $({ cwd: repoDir, nothrow: true })`git rev-parse --abbrev-ref HEAD`
+  if (result.exitCode !== 0) {
+    return null
+  }
+  return result.stdout.trim()
+}
+
+export async function hasLocalBranch(repoDir: string, branch: string) {
+  const result = await $({ cwd: repoDir, nothrow: true })`git show-ref --verify --quiet refs/heads/${branch}`
+  return result.exitCode === 0
+}
+
+async function isTrackedPath(repoDir: string, repoRelativePath: string) {
+  const result = await $({ cwd: repoDir, nothrow: true })`git ls-files --error-unmatch -- ${repoRelativePath}`
+  return result.exitCode === 0
+}
+
+async function ensureSkipWorktree(repoDir: string, repoRelativePath: string) {
+  if (!await isTrackedPath(repoDir, repoRelativePath)) {
+    return false
+  }
+
+  const status = (await $({ cwd: repoDir })`git ls-files -v -- ${repoRelativePath}`).stdout.trim()
+  if (status.startsWith('S ')) {
+    return true
+  }
+
+  step(`Marking ${repoRelativePath} as skip-worktree`)
+  await $({ cwd: repoDir })`git update-index --skip-worktree -- ${repoRelativePath}`
+  return true
+}
+
+async function ensureSymlink(targetPath: string, srcPath: string, type: 'dir' | 'file') {
+  await ensureDir(dirname(targetPath))
+
+  const stat = await fs.lstat(targetPath).catch(() => null)
+  if (stat) {
+    if (stat.isSymbolicLink()) {
+      const currentTarget = resolve(dirname(targetPath), await fs.readlink(targetPath))
+      if (currentTarget === srcPath) return false
+    }
+
+    await fs.rm(targetPath, { recursive: true, force: true })
+  }
+
+  await fs.symlink(relative(dirname(targetPath), srcPath), targetPath, type)
+  return true
+}
+
+interface ResolvedLink {
+  sourcePath: string
+  repoRelativeTarget: string
+  type: 'dir' | 'file'
+  replace?: boolean
+}
+
+async function linkForkEntry(repoDir: string, entry: ResolvedLink) {
+  const targetPath = join(repoDir, entry.repoRelativeTarget)
+  const created = await ensureSymlink(targetPath, entry.sourcePath, entry.type)
+  if (created) {
+    step(`Symlinking ${entry.repoRelativeTarget} -> ${relative(rootDir, entry.sourcePath)}`)
+  }
+
+  if (entry.replace && await ensureSkipWorktree(repoDir, entry.repoRelativeTarget)) {
+    return created
+  }
+
+  await ensureGitExclude(repoDir, entry.repoRelativeTarget)
+  return created
+}
+
+export async function linkForkSource(repoDir: string) {
+  let dirty = false
+
+  for (const entry of forkSyncFiles) {
+    if (entry.directory) {
+      const sourcePath = resolve(rootDir, entry.source)
+      if (!existsSync(sourcePath)) continue
+      const created = await linkForkEntry(repoDir, {
+        sourcePath,
+        repoRelativeTarget: entry.target,
+        type: 'dir',
+        replace: entry.replace,
+      })
+      dirty ||= created
+      continue
+    }
+
+    const matches = await glob(entry.source, { cwd: rootDir, absolute: true, onlyFiles: true })
+    for (const sourcePath of matches) {
+      const created = await linkForkEntry(repoDir, {
+        sourcePath,
+        repoRelativeTarget: join(entry.target, basename(sourcePath)),
+        type: 'file',
+        replace: entry.replace,
+      })
+      dirty ||= created
+    }
+  }
+
+  return dirty
+}
+
+export async function ensureGitExclude(repoDir: string, repoRelativePath: string) {
+  const excludeFile = join(repoDir, '.git', 'info', 'exclude')
+  const entry = repoRelativePath.replaceAll('\\', '/')
+  const current = await fs.readFile(excludeFile, 'utf8').catch(() => '')
+  const lines = current.split(/\r?\n/)
+
+  if (lines.includes(entry)) {
+    return
+  }
+
+  step(`Adding ${entry} to .git/info/exclude`)
+  const next = current.length === 0 || current.endsWith('\n')
+    ? `${current}${entry}\n`
+    : `${current}\n${entry}\n`
+  await fs.writeFile(excludeFile, next)
+}
+
+function normalizeSeriesLine(line: string) {
+  const trimmed = line.trim()
+  if (!trimmed) {
+    return ''
+  }
+  return trimmed.replace(/^[+>!-]\s+/, '')
+}
+
+async function getPatchNames(repoDir: string, mode: '--applied' | '--all') {
+  const stg = cd(repoDir)
+  const out = await stg`stg series ${mode}`
+  return out.stdout
+    .split(/\r?\n/)
+    .map(normalizeSeriesLine)
+    .map(line => line.trim())
+    .filter(Boolean)
+}
+
+export async function getAppliedPatchNames(repoDir: string) {
+  return await getPatchNames(repoDir, '--applied')
+}
+
+export async function getAllPatchNames(repoDir: string) {
+  return await getPatchNames(repoDir, '--all')
+}
+
+export function patchNameFromSeriesEntry(entry: string) {
+  const normalized = entry.trim().replaceAll('\\', '/')
+  const match = normalized.match(/^([^/]+)\/(.+)\.patch$/)
+  if (!match) {
+    throw new Error(`Invalid series entry: ${entry}`)
+  }
+  return `${match[1]}__${match[2]}`
+}
+
+export async function generateStablePatchFromCommit(repoDir: string, commitId: string) {
+  const patch = await cd(repoDir)`git format-patch --stdout --ignore-submodules=none --zero-commit --no-signature --subject-prefix= -1 ${commitId}`
+  return patch.stdout
+    .replace(/^index [0-9a-f]+\.\.[0-9a-f]+( \d+)?$/gm, 'index 0000000..0000000$1')
+    .replace(/^Subject:.*(?:\n[ \t].*)+/m, m => m.replace(/\n[ \t]+/g, ' '))
+}
+
+export async function getAllPatchCommitIds(repoDir: string) {
+  const branch = (await cd(repoDir)`git symbolic-ref --short HEAD`).stdout.trim()
+  const format = '%(refname) %(objectname)'
+  const out = await cd(repoDir)`git for-each-ref --format=${format} refs/patches/${branch}/`
+  const prefix = `refs/patches/${branch}/`
+  const map = new Map<string, string>()
+  for (const line of out.stdout.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    const [ref, sha] = trimmed.split(' ')
+    if (!ref.startsWith(prefix)) continue
+    map.set(ref.slice(prefix.length), sha)
+  }
+  return map
+}
+
+export function parsePatchName(patchName: string) {
+  const parts = patchName.split('__').map(part => part.trim()).filter(Boolean)
+  if (parts.length !== 2) {
+    throw new Error(`Patch name must use "group__name": ${patchName}`)
+  }
+  const [group, name] = parts
+  return {
+    group,
+    name,
+    seriesEntry: `${group}/${name}.patch`,
+  }
+}
+
+export async function writeSeries(entries: string[]) {
+  await fs.writeFile(seriesFile, entries.length > 0 ? `${entries.join('\n')}\n` : '')
+  step(`Wrote ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} to series`)
+}
+
+export async function readSeries() {
+  const raw = await fs.readFile(seriesFile, 'utf8').catch(() => '')
+  return raw
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line.length > 0 && !line.startsWith('#'))
+}

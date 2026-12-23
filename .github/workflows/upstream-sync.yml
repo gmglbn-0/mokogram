@@ -1,0 +1,216 @@
+name: Upstream Beta Sync
+
+on:
+  schedule:
+    # Check for new Telegram X releases (including -beta) every 6 hours
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: 'Optional Telegram X tag or commit SHA (defaults to latest release/beta)'
+        required: false
+        default: ''
+      run_android_build:
+        description: 'Run full Android build & unit tests (requires submodules, NDK, Rust)'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  check-upstream:
+    name: Check latest Telegram X release
+    runs-on: ubuntu-latest
+    outputs:
+      has_update: ${{ steps.check.outputs.has_update }}
+      current_commit: ${{ steps.check.outputs.current_commit }}
+      latest_commit: ${{ steps.check.outputs.latest_commit }}
+      tag: ${{ steps.check.outputs.tag }}
+      release_url: ${{ steps.check.outputs.release_url }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile || pnpm install
+
+      - id: check
+        name: Query TGX-Android/Telegram-X releases
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm exec tsx scripts/check-upstream.ts "${{ inputs.target_ref }}"
+
+  sync-and-test:
+    name: Patch, test & open release PR
+    needs: check-upstream
+    if: needs.check-upstream.outputs.has_update == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NEW_COMMIT: ${{ needs.check-upstream.outputs.latest_commit }}
+      NEW_TAG: ${{ needs.check-upstream.outputs.tag }}
+      RELEASE_URL: ${{ needs.check-upstream.outputs.release_url }}
+      WORKTREE: /tmp/tgx-worktree
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Update upstream-commit to ${{ env.NEW_TAG }}
+        run: echo "$NEW_COMMIT" > upstream-commit
+
+      - id: apply
+        name: Apply patchset onto ${{ env.NEW_TAG }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          pnpm run setup -- --ci --no-submodules --worktree "$WORKTREE"
+
+      - name: Report patch conflicts as an issue
+        if: steps.apply.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = process.env.NEW_TAG
+            const commit = process.env.NEW_COMMIT
+            const releaseUrl = process.env.RELEASE_URL
+            const title = `Upstream sync conflict: ${tag}`
+            const body = [
+              `A new Telegram X release is available: [${tag}](${releaseUrl}) (\`${commit}\`).`,
+              '',
+              'Automatic patch application failed with conflicts. To rebase locally:',
+              '',
+              '```bash',
+              `pnpm run rebase ${tag}`,
+              '# resolve conflicts, then:',
+              'pnpm run export',
+              '```',
+              '',
+              `Workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            ].join('\n')
+
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'upstream-conflict',
+            })
+            const match = existing.data.find(issue => issue.title === title)
+            if (match) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: match.number,
+                body,
+              })
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              })
+            }
+
+      - name: Fail job after reporting conflict
+        if: steps.apply.outcome == 'failure'
+        run: exit 1
+
+      - name: Lint patchset
+        run: pnpm run lint-patches -- --check
+
+      - name: Set up Java, Android SDK/NDK & Rust (when Android build enabled)
+        if: ${{ vars.ENABLE_ANDROID_BUILD == 'true' || inputs.run_android_build == true }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Sync Telegram X submodules, LFS & build/test
+        if: ${{ vars.ENABLE_ANDROID_BUILD == 'true' || inputs.run_android_build == true }}
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          set -euo pipefail
+          # Read required versions from Telegram X's version.properties
+          get_prop() { grep "^$1=" "$WORKTREE/version.properties" | cut -d= -f2-; }
+          NDK_VERSION=$(get_prop version.ndk_primary)
+          CMAKE_VERSION=$(get_prop version.cmake)
+          RUST_VERSION=$(get_prop version.rust)
+
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;$NDK_VERSION" \
+            "cmake;$CMAKE_VERSION"
+
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup target add --toolchain "$RUST_VERSION" \
+            aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+
+          # Sync submodules + LFS
+          git -C "$WORKTREE" submodule update --init --recursive --depth 1
+          git -C "$WORKTREE" submodule foreach --recursive 'git lfs pull || true'
+
+          # Write local.properties for CI build
+          cat > "$WORKTREE/local.properties" <<EOF
+          sdk.dir=$ANDROID_HOME
+          rust.dir=$HOME/.rustup
+          app.id=dev.mokogram.app
+          app.name=Mokogram
+          telegram.api_id=${TELEGRAM_API_ID:-94575}
+          telegram.api_hash=${TELEGRAM_API_HASH:-a3406de8d171bb422bb6ddf3bbd800e2}
+          tgx.extension=none
+          EOF
+
+          pnpm run gradle --worktree "$WORKTREE" -- :app:assembleLatestDebug :app:testLatestDebugUnitTest
+
+      - name: Upload debug APK artifact
+        if: ${{ vars.ENABLE_ANDROID_BUILD == 'true' || inputs.run_android_build == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mokogram-${{ env.NEW_TAG }}-debug
+          path: /tmp/tgx-worktree/app/build/outputs/apk/latest/debug/*.apk
+          if-no-files-found: warn
+
+      - name: Open PR asking for release commit approval
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: upstream/sync-${{ env.NEW_TAG }}
+          delete-branch: true
+          commit-message: "chore(upstream): bump Telegram X to ${{ env.NEW_TAG }}"
+          title: "chore(upstream): update Telegram X to ${{ env.NEW_TAG }}"
+          body: |
+            ## Upstream Release Sync
+
+            - **Upstream release:** [${{ env.NEW_TAG }}](${{ env.RELEASE_URL }})
+            - **Upstream commit:** `${{ env.NEW_COMMIT }}`
+            - **Previous commit:** `${{ needs.check-upstream.outputs.current_commit }}`
+
+            ### Verification
+            - [x] All patches in `series` applied cleanly
+            - [x] Patch lint passed (`pnpm run lint-patches -- --check`)
+            - [${{ (vars.ENABLE_ANDROID_BUILD == 'true' || inputs.run_android_build == true) && 'x' || ' ' }}] Android debug build & unit tests (`:app:assembleLatestDebug :app:testLatestDebugUnitTest`)
+
+            ---
+            **Ready for your review.** Merge this PR to accept the upstream bump, then push a `v*` tag (or run the **Release** workflow) to publish a release.

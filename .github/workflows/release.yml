@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.29.3.1840-moko.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build & Publish Mokogram APK
+    runs-on: ubuntu-latest
+    env:
+      WORKTREE: /tmp/tgx-worktree
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Setup patched Telegram X worktree
+        run: pnpm run setup -- --ci --worktree "$WORKTREE"
+
+      - name: Install Android NDK, CMake & Rust matching version.properties
+        run: |
+          set -euo pipefail
+          get_prop() { grep "^$1=" "$WORKTREE/version.properties" | cut -d= -f2-; }
+          NDK_VERSION=$(get_prop version.ndk_primary)
+          CMAKE_VERSION=$(get_prop version.cmake)
+          RUST_VERSION=$(get_prop version.rust)
+
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;$NDK_VERSION" \
+            "cmake;$CMAKE_VERSION"
+
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup target add --toolchain "$RUST_VERSION" \
+            aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+
+      - name: Configure local.properties & build APK
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_LINE=""
+          BUILD_TASK=":app:assembleLatestDebug"
+          APK_GLOB="$WORKTREE/app/build/outputs/apk/latest/debug/*.apk"
+
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$WORKTREE/release.jks"
+            KEYSTORE_LINE="keystore.file=$WORKTREE/release.jks"
+            BUILD_TASK=":app:assembleLatestRelease"
+            APK_GLOB="$WORKTREE/app/build/outputs/apk/latest/release/*.apk"
+          fi
+
+          cat > "$WORKTREE/local.properties" <<EOF
+          sdk.dir=$ANDROID_HOME
+          rust.dir=$HOME/.rustup
+          $KEYSTORE_LINE
+          app.id=dev.mokogram.app
+          app.name=Mokogram
+          telegram.api_id=${TELEGRAM_API_ID:-94575}
+          telegram.api_hash=${TELEGRAM_API_HASH:-a3406de8d171bb422bb6ddf3bbd800e2}
+          tgx.extension=none
+          EOF
+
+          pnpm run gradle --worktree "$WORKTREE" -- "$BUILD_TASK"
+          echo "APK_GLOB=$APK_GLOB" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          files: ${{ env.APK_GLOB }}

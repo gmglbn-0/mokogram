@@ -1,0 +1,31 @@
+{
+  "name": "mokogram",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "A patchset-based fork of Telegram X (TGX-Android/Telegram-X)",
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "setup": "tsx scripts/setup.ts",
+    "export": "tsx scripts/export.ts",
+    "rebase": "tsx scripts/rebase.ts",
+    "gradle": "tsx scripts/gradle.ts",
+    "find-patches": "tsx scripts/find-patches.ts",
+    "lint-patches": "tsx scripts/lint-patches.ts",
+    "check-upstream": "tsx scripts/check-upstream.ts",
+    "build-debug": "tsx scripts/gradle.ts :app:assembleLatestDebug",
+    "test-unit": "tsx scripts/gradle.ts :app:testLatestDebugUnitTest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "tinyglobby": "^0.2.16",
+    "zx": "^8.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/proper-lockfile": "^4.1.2",
+    "proper-lockfile": "^4.1.2",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,7 @@
+node_modules/
+worktree/
+.DS_Store
+*.log
+.idea/
+.vscode/
+local.properties
