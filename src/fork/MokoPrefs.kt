@@ -22,6 +22,7 @@ object MokoPrefs {
   private const val KEY_BACKGROUND_CONNECTION = "background_connection"
   private const val KEY_DRAWER_HIDDEN = "drawer_hidden_items"
   private const val KEY_DRAWER_ORDER = "drawer_item_order"
+  private const val KEY_PREDICTIVE_BACK_MODE = "predictive_back_mode"
   private const val KEY_DECLUTTER_LINKS = "declutter_links"
   private const val KEY_WEB_PREVIEW_REPLACEMENTS = "web_preview_replacements"
   private const val KEY_WEB_PREVIEW_REPLACE_ON_PASTE = "web_preview_replace_on_paste"
@@ -37,6 +38,11 @@ object MokoPrefs {
     WebPreviewRule("(?<![a-zA-Z0-9.-])bsky\\.app/(.*)", "fxbsky.app/$1"),
     WebPreviewRule("(?<![a-zA-Z0-9.-])(?:www\\.)?pixiv\\.net/(.*)", "www.phixiv.net/$1"),
   )
+
+  const val PREDICTIVE_BACK_OFF = 0
+  const val PREDICTIVE_BACK_STOCK = 1
+  const val PREDICTIVE_BACK_MATERIAL3 = 2
+  const val DEFAULT_PREDICTIVE_BACK_MODE = PREDICTIVE_BACK_STOCK
 
   const val DEFAULT_STICKER_SCALE_PERCENT = 100
   const val MIN_STICKER_SCALE_PERCENT = 50
@@ -118,6 +124,17 @@ object MokoPrefs {
   @JvmStatic
   fun setDeclutterUiEnabled(context: Context, enabled: Boolean) {
     prefs(context).edit().putBoolean(KEY_DECLUTTER_UI, enabled).apply()
+  }
+
+  @JvmStatic
+  fun getPredictiveBackMode(context: Context): Int =
+    prefs(context).getInt(KEY_PREDICTIVE_BACK_MODE, DEFAULT_PREDICTIVE_BACK_MODE)
+      .coerceIn(PREDICTIVE_BACK_OFF, PREDICTIVE_BACK_MATERIAL3)
+
+  @JvmStatic
+  fun setPredictiveBackMode(context: Context, mode: Int) {
+    val clamped = mode.coerceIn(PREDICTIVE_BACK_OFF, PREDICTIVE_BACK_MATERIAL3)
+    prefs(context).edit().putInt(KEY_PREDICTIVE_BACK_MODE, clamped).apply()
   }
 
   @JvmStatic

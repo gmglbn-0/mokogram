@@ -1,0 +1,357 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 23:33:43 +0400
+Subject: feat: configurable predictive back (Off, Stock, Material 3)
+
+---
+ .../thunderdog/challegram/BaseActivity.java   |   4 +
+ .../navigation/DrawerController.java          |   6 +-
+ .../navigation/NavigationController.java      | 219 +++++++++++++++++-
+ 3 files changed, 226 insertions(+), 3 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/BaseActivity.java b/app/src/main/java/org/thunderdog/challegram/BaseActivity.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/BaseActivity.java
++++ b/app/src/main/java/org/thunderdog/challegram/BaseActivity.java
+@@ -1479,6 +1479,10 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
+         Log.i("System didn't dispatch onBackCancelled / onBackPressed!");
+       }
+       notifyBackPressAvailabilityChanged();
++      if (dev.mokogram.MokoPrefs.getPredictiveBackMode(BaseActivity.this) == dev.mokogram.MokoPrefs.PREDICTIVE_BACK_OFF) {
++        backPressTarget = null;
++        return;
++      }
+       @BackPressMode int mode = backPressMode;
+       SystemBackEventListener target;
+       switch (mode) {
+diff --git a/app/src/main/java/org/thunderdog/challegram/navigation/DrawerController.java b/app/src/main/java/org/thunderdog/challegram/navigation/DrawerController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/navigation/DrawerController.java
++++ b/app/src/main/java/org/thunderdog/challegram/navigation/DrawerController.java
+@@ -1256,7 +1256,11 @@ public class DrawerController extends ViewController<Void> implements
+   @Override
+   public void onSystemBackProgressed (@NonNull BackEventCompat backEvent) {
+     if (!isAnimating) {
+-      setFactor(1f - backEvent.getProgress());
++      float progress = backEvent.getProgress();
++      if (dev.mokogram.MokoPrefs.getPredictiveBackMode(context) == dev.mokogram.MokoPrefs.PREDICTIVE_BACK_MATERIAL3) {
++        progress = 1f - (float) Math.pow(1f - progress, 2.2);
++      }
++      setFactor(1f - progress);
+     }
+   }
+ 
+diff --git a/app/src/main/java/org/thunderdog/challegram/navigation/NavigationController.java b/app/src/main/java/org/thunderdog/challegram/navigation/NavigationController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/navigation/NavigationController.java
++++ b/app/src/main/java/org/thunderdog/challegram/navigation/NavigationController.java
+@@ -19,13 +19,19 @@ import android.animation.AnimatorListenerAdapter;
+ import android.animation.ValueAnimator;
+ import android.content.Context;
+ import android.content.res.Configuration;
++import android.graphics.Outline;
+ import android.graphics.Rect;
+ import android.os.Build;
+ import android.util.DisplayMetrics;
+ import android.view.Gravity;
++import android.view.RoundedCorner;
+ import android.view.View;
+ import android.view.ViewGroup;
++import android.view.ViewOutlineProvider;
++import android.view.WindowInsets;
+ import android.view.animation.AnimationUtils;
++import android.view.animation.Interpolator;
++import android.view.animation.PathInterpolator;
+ 
+ import androidx.activity.BackEventCompat;
+ import androidx.annotation.IntDef;
+@@ -633,6 +639,22 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+   private static final int TRANSLATION_VERTICAL = 2;
+   private static final int TRANSLATION_FADE = 3;
+   private static final int TRANSLATION_NONE = 4;
++  private static final int TRANSLATION_PREDICTIVE_M3 = 5;
++
++  private static final Interpolator M3_BACK_INTERPOLATOR =
++    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
++      ? new PathInterpolator(0.1f, 0.1f, 0f, 1f)
++      : AnimatorUtils.DECELERATE_INTERPOLATOR;
++
++  private float m3StartTouchY;
++  private float m3VerticalOffset;
++  private boolean m3FromRightEdge;
++  private float m3CornerRadius;
++  private float m3MaxCornerRadius;
++  private boolean m3OutlineApplied;
++  private ViewOutlineProvider m3PrevOutlineProvider;
++  private boolean m3PrevClipToOutline;
++  private float m3PrevElevation;
+ 
+   private int translationMode;
+   private boolean translatingForward;
+@@ -710,6 +732,9 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+     if (predictiveGestureMode != PredictiveGesture.NONE && direction != TRANSLATION_VERTICAL) {
+       if (Settings.instance().needReduceMotion()) {
+         direction = TRANSLATION_FADE;
++      } else if (direction == TRANSLATION_HORIZONTAL && dev.mokogram.MokoPrefs.getPredictiveBackMode(context) == dev.mokogram.MokoPrefs.PREDICTIVE_BACK_MATERIAL3) {
++        direction = TRANSLATION_PREDICTIVE_M3;
++        m3FromRightEdge = predictiveGestureMode == PredictiveGesture.BACK_FROM_RIGHT_EDGE;
+       } else if (direction == TRANSLATION_HORIZONTAL && predictiveGestureMode == PredictiveGesture.BACK_FROM_RIGHT_EDGE) {
+         forceRtl = !Settings.instance().getNewSetting(Settings.SETTING_FLAG_FORCE_DEFAULT_ANIMATION_FOR_RIGHT_SWIPE_EDGE);
+       }
+@@ -902,12 +927,61 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+             shadowView.setVisibility(View.VISIBLE);
+           }
+ 
++          break;
++        }
++        case TRANSLATION_PREDICTIVE_M3: {
++          rightWrap.setTranslationX(0f);
++          rightWrap.setTranslationY(0f);
++          rightWrap.setScaleX(1f);
++          rightWrap.setScaleY(1f);
++          rightWrap.setAlpha(1f);
++          rightWrap.setPivotX(currentWidth * 0.5f);
++          rightWrap.setPivotY(currentHeight * 0.5f);
++
++          leftWrap.setTranslationX(0f);
++          leftWrap.setTranslationY(0f);
++          leftWrap.setScaleX(0.96f);
++          leftWrap.setScaleY(0.96f);
++          leftWrap.setAlpha(1f);
++          leftWrap.setPivotX(currentWidth * 0.5f);
++          leftWrap.setPivotY(currentHeight * 0.5f);
++
++          m3CornerRadius = 0f;
++          m3MaxCornerRadius = resolveM3MaxCornerRadius();
++          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++            m3PrevOutlineProvider = rightWrap.getOutlineProvider();
++            m3PrevClipToOutline = rightWrap.getClipToOutline();
++            m3PrevElevation = rightWrap.getElevation();
++            m3OutlineApplied = true;
++            rightWrap.setOutlineProvider(new ViewOutlineProvider() {
++              @Override
++              public void getOutline (View view, Outline outline) {
++                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), m3CornerRadius);
++              }
++            });
++            rightWrap.setClipToOutline(true);
++          }
++
++          headerView.getFilling().setRestorePixels(false, 0f, 0);
++
++          if (USE_PREVIEW_FADE) {
++            if (!left.usePopupMode()) {
++              fadeView.setAlpha(0.28f);
++              fadeView.setVisibility(View.VISIBLE);
++            }
++          }
++
++          if (DROP_SHADOW_ENABLED) {
++            shadowView.setVisibility(View.GONE);
++            shadowTop.setVisibility(View.GONE);
++          }
++
+           break;
+         }
+       }
+     }
+ 
+-    prepareHeaderAnimation(left, right, forward, direction, forceRtlAnimation);
++    prepareHeaderAnimation(left, right, forward, direction == TRANSLATION_PREDICTIVE_M3 ? TRANSLATION_FADE : direction, forceRtlAnimation);
+ 
+     layoutIfRequested();
+     onAfterShow();
+@@ -1113,8 +1187,51 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+     }
+   }
+ 
++  private float resolveM3MaxCornerRadius () {
++    float fallback = Screen.dp(28f);
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && rootView != null) {
++      WindowInsets insets = rootView.getRootWindowInsets();
++      if (insets != null) {
++        RoundedCorner corner = insets.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
++        if (corner != null && corner.getRadius() > 0) {
++          return Math.min(corner.getRadius(), Screen.dp(36f));
++        }
++      }
++    }
++    return fallback;
++  }
++
++  private void resetM3Transforms () {
++    if (rightWrap != null) {
++      rightWrap.setScaleX(1f);
++      rightWrap.setScaleY(1f);
++      rightWrap.setTranslationX(0f);
++      rightWrap.setTranslationY(0f);
++      rightWrap.setAlpha(1f);
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && m3OutlineApplied) {
++        rightWrap.setElevation(m3PrevElevation);
++        rightWrap.setOutlineProvider(m3PrevOutlineProvider);
++        rightWrap.setClipToOutline(m3PrevClipToOutline);
++      }
++    }
++    if (leftWrap != null) {
++      leftWrap.setScaleX(1f);
++      leftWrap.setScaleY(1f);
++      leftWrap.setTranslationX(0f);
++      leftWrap.setTranslationY(0f);
++      leftWrap.setAlpha(1f);
++    }
++    m3OutlineApplied = false;
++    m3PrevOutlineProvider = null;
++    m3CornerRadius = 0f;
++    m3VerticalOffset = 0f;
++  }
++
+   private void clearPreview () {
+     setFactor(0f);
++    if (translationMode == TRANSLATION_PREDICTIVE_M3) {
++      resetM3Transforms();
++    }
+ 
+     headerView.clearPreview();
+ 
+@@ -1356,6 +1473,10 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+     ViewController<?> current = getStack().getPrevious();
+     removeFadeView();
+ 
++    if (translationMode == TRANSLATION_PREDICTIVE_M3) {
++      resetM3Transforms();
++    }
++
+     if (Views.HARDWARE_LAYER_ENABLED) {
+       setLayerType(View.LAYER_TYPE_NONE, currentLeft, currentRight);
+     }
+@@ -1398,6 +1519,60 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+ 
+   void applyPreview (float velocity) {
+     if (isAnimating && getStack().getCurrentIndex() > 0) {
++      if (translationMode == TRANSLATION_PREDICTIVE_M3) {
++        final float startEased = M3_BACK_INTERPOLATOR.getInterpolation(getFactor());
++        final float startScale = 1f - 0.10f * startEased;
++        final float dir = m3FromRightEdge ? -1f : 1f;
++        final float maxShift = currentWidth * 0.05f + Screen.dp(8f);
++        final float startTx = dir * maxShift * startEased;
++        final float maxVertShift = Math.min(Screen.dp(24f), currentHeight * 0.03f);
++        final float rawVertRatio = MathUtils.clamp(m3VerticalOffset / Math.max(currentHeight * 0.5f, 1f), -1f, 1f);
++        final float startTy = maxVertShift * rawVertRatio * startEased;
++        final float startPrevScale = 0.96f + 0.04f * (startEased * 0.5f);
++        final float startPrevTx = -dir * Screen.dp(14f) * (1f - startEased * 0.4f);
++        final float startScrim = 0.28f * (1f - startEased * 0.5f);
++        final float startHeader = startEased * 0.5f;
++
++        ValueAnimator animator = AnimatorUtils.simpleValueAnimator();
++        animator.setDuration(220L);
++        animator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
++        animator.addUpdateListener(animation -> {
++          float c = AnimatorUtils.getFraction(animation);
++          if (rightWrap != null) {
++            float scale = startScale - 0.06f * c;
++            rightWrap.setScaleX(scale);
++            rightWrap.setScaleY(scale);
++            rightWrap.setTranslationX(startTx + dir * (currentWidth * 0.18f) * c);
++            rightWrap.setTranslationY(startTy * (1f - c));
++            rightWrap.setAlpha(1f - c);
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++              m3CornerRadius = m3MaxCornerRadius;
++              rightWrap.setElevation(Screen.dp(12f) * (1f - c));
++              rightWrap.invalidateOutline();
++            }
++          }
++          if (leftWrap != null) {
++            float prevScale = startPrevScale + (1f - startPrevScale) * c;
++            leftWrap.setScaleX(prevScale);
++            leftWrap.setScaleY(prevScale);
++            leftWrap.setTranslationX(startPrevTx * (1f - c));
++          }
++          if (USE_PREVIEW_FADE && currentLeft != null && !currentLeft.usePopupMode()) {
++            fadeView.setAlpha(startScrim * (1f - c));
++          }
++          headerView.setTranslation(startHeader + (1f - startHeader) * c);
++          updateHackyViews();
++        });
++        animator.addListener(new AnimatorListenerAdapter() {
++          @Override
++          public void onAnimationEnd (Animator animation) {
++            finishTransaction(FINISH_NAVIGATION);
++          }
++        });
++        startDrop(animator);
++        return;
++      }
++
+       if (translationMode == TRANSLATION_VERTICAL) {
+         translationFactor = lastTranslation / currentHeight;
+       } else {
+@@ -1430,7 +1605,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+   private float translationFactor;
+ 
+   public void setFactor (float factor) {
+-    if (this.translationFactor == factor) return;
++    if (this.translationFactor == factor && translationMode != TRANSLATION_PREDICTIVE_M3) return;
+ 
+     factor = MathUtils.clamp(factor);
+ 
+@@ -1523,6 +1698,41 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+ 
+         // currentRight.applyCustomAnimations(1f - factor);
+ 
++        break;
++      }
++      case TRANSLATION_PREDICTIVE_M3: {
++        float eased = M3_BACK_INTERPOLATOR.getInterpolation(factor);
++        float scale = 1f - 0.10f * eased;
++        float dir = m3FromRightEdge ? -1f : 1f;
++        float maxShift = currentWidth * 0.05f + Screen.dp(8f);
++        float tx = dir * maxShift * eased;
++        float maxVertShift = Math.min(Screen.dp(24f), currentHeight * 0.03f);
++        float rawVertRatio = MathUtils.clamp(m3VerticalOffset / Math.max(currentHeight * 0.5f, 1f), -1f, 1f);
++        float ty = maxVertShift * rawVertRatio * eased;
++
++        rightWrap.setScaleX(scale);
++        rightWrap.setScaleY(scale);
++        rightWrap.setTranslationX(tx);
++        rightWrap.setTranslationY(ty);
++        rightWrap.setAlpha(1f);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++          m3CornerRadius = m3MaxCornerRadius * Math.min(1f, eased * 1.15f);
++          rightWrap.setElevation(Screen.dp(12f) * eased);
++          rightWrap.invalidateOutline();
++        }
++
++        float prevScale = 0.96f + 0.04f * (eased * 0.5f);
++        float prevTx = -dir * Screen.dp(14f) * (1f - eased * 0.4f);
++        leftWrap.setScaleX(prevScale);
++        leftWrap.setScaleY(prevScale);
++        leftWrap.setTranslationX(prevTx);
++
++        if (USE_PREVIEW_FADE && !currentLeft.usePopupMode()) {
++          fadeView.setAlpha(0.28f * (1f - eased * 0.5f));
++        }
++
++        headerView.setTranslation(eased * 0.5f);
++
+         break;
+       }
+     }
+@@ -1567,6 +1777,8 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+   @Override
+   public boolean onSystemBackStarted (@NonNull BackEventCompat backEvent) {
+     if (swipeNavigationEnabled()) {
++      m3StartTouchY = backEvent.getTouchY();
++      m3VerticalOffset = 0f;
+       if (openPreviewImpl(backEvent.getTouchY(), false, backEvent.getSwipeEdge() == BackEventCompat.EDGE_RIGHT ? PredictiveGesture.BACK_FROM_RIGHT_EDGE : PredictiveGesture.BACK_FROM_LEFT_EDGE)) {
+         setFactor(backEvent.getProgress());
+         return true;
+@@ -1579,6 +1791,9 @@ public class NavigationController implements Future<View>, ThemeChangeListener,
+   public void onSystemBackProgressed (@NonNull BackEventCompat backEvent) {
+     if (isAnimating) {
+       lastMoveTime = AnimationUtils.currentAnimationTimeMillis();
++      if (translationMode == TRANSLATION_PREDICTIVE_M3) {
++        m3VerticalOffset = backEvent.getTouchY() - m3StartTouchY;
++      }
+       setFactor(backEvent.getProgress());
+     }
+   }

@@ -47,6 +47,14 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_btn_declutter_ui -> {
             view.toggler.setRadioEnabled(MokoPrefs.isDeclutterUiEnabled(context), isUpdate)
           }
+          R.id.moko_btn_predictive_back -> {
+            val labelRes = when (MokoPrefs.getPredictiveBackMode(context)) {
+              MokoPrefs.PREDICTIVE_BACK_OFF -> R.string.moko_predictive_back_off
+              MokoPrefs.PREDICTIVE_BACK_MATERIAL3 -> R.string.moko_predictive_back_material3
+              else -> R.string.moko_predictive_back_stock
+            }
+            view.setData(Lang.getString(labelRes))
+          }
           R.id.moko_btn_high_res_photos -> {
             view.toggler.setRadioEnabled(MokoPrefs.isHighResPhotosEnabled(context), isUpdate)
           }
@@ -94,6 +102,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_square_avatars, 0, R.string.moko_pref_square_avatars),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_declutter_ui, 0, R.string.moko_pref_declutter_ui),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_predictive_back, 0, R.string.moko_pref_predictive_back),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_drawer_settings, 0, R.string.moko_pref_drawer_settings),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
@@ -164,6 +174,23 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       R.id.moko_btn_declutter_ui -> {
         MokoPrefs.setDeclutterUiEnabled(context, adapter.toggleView(v))
       }
+      R.id.moko_btn_predictive_back -> {
+        val modes = intArrayOf(
+          MokoPrefs.PREDICTIVE_BACK_OFF,
+          MokoPrefs.PREDICTIVE_BACK_STOCK,
+          MokoPrefs.PREDICTIVE_BACK_MATERIAL3
+        )
+        val labels = arrayOf(
+          Lang.getString(R.string.moko_predictive_back_off),
+          Lang.getString(R.string.moko_predictive_back_stock),
+          Lang.getString(R.string.moko_predictive_back_material3)
+        )
+        showOptions(Lang.getString(R.string.moko_pref_predictive_back), modes, labels, null, null) { _, selectedMode ->
+          MokoPrefs.setPredictiveBackMode(context, selectedMode)
+          adapter.updateValuedSettingById(R.id.moko_btn_predictive_back)
+          true
+        }
+      }
       R.id.moko_btn_drawer_settings -> {
         navigateTo(MokoDrawerSettingsController(context, tdlib))
       }
@@ -206,6 +233,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
         adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
         adapter.updateValuedSettingById(R.id.moko_btn_square_avatars)
         adapter.updateValuedSettingById(R.id.moko_btn_declutter_ui)
+        adapter.updateValuedSettingById(R.id.moko_btn_predictive_back)
         adapter.updateValuedSettingById(R.id.moko_btn_high_res_photos)
         adapter.updateValuedSettingById(R.id.moko_btn_sticker_timestamps)
         adapter.updateValuedSettingById(R.id.moko_btn_message_seconds)
