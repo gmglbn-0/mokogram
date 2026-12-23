@@ -4,9 +4,24 @@ Date: Wed, 23 Dec 2026 00:07:31 +0400
 Subject: feature: support square avatar rounding toggle
 
 ---
+ .../main/java/org/thunderdog/challegram/data/TGReactions.java  | 3 +++
  .../java/org/thunderdog/challegram/loader/AvatarReceiver.java  | 3 +++
- 1 file changed, 3 insertions(+)
+ 2 files changed, 6 insertions(+)
 
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGReactions.java b/app/src/main/java/org/thunderdog/challegram/data/TGReactions.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGReactions.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGReactions.java
+@@ -976,6 +976,9 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
+       int avatarsX = height + Screen.dp(1);
+       int textX = avatarsX + avatarsOffset + avatarsWidth;
+       int radius = height / 2;
++      if (dev.mokogram.MokoPrefs.isSquareAvatarsEnabled(org.thunderdog.challegram.unsorted.AppContext.get())) {
++        radius = Math.round(height * 0.2f);
++      }
+       int backgroundColor = backgroundColor(false);
+ 
+       rect.set(0, 0, width, height);
 diff --git a/app/src/main/java/org/thunderdog/challegram/loader/AvatarReceiver.java b/app/src/main/java/org/thunderdog/challegram/loader/AvatarReceiver.java
 index 0000000..0000000 100644
 --- a/app/src/main/java/org/thunderdog/challegram/loader/AvatarReceiver.java
