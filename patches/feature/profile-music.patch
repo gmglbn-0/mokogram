@@ -1,0 +1,197 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:42:37 +0400
+Subject: feature: display profile music in user profile
+
+---
+ .../challegram/ui/ProfileController.java      | 107 +++++++++++++++++-
+ 1 file changed, 106 insertions(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+@@ -39,6 +39,8 @@ import android.widget.LinearLayout;
+ import android.widget.Toast;
+ 
+ import dev.mokogram.ui.MokoPersonalChannelView;
++import dev.mokogram.ui.MokoProfileMusicSheet;
++import dev.mokogram.ui.MokoProfileMusicView;
+ 
+ import androidx.annotation.AnyThread;
+ import androidx.annotation.IdRes;
+@@ -284,6 +286,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+   private @Nullable TdApi.Message personalChannelLastMessage;
+   private long personalChannelLoadingChatId;
+   private long personalChannelHistoryLoadedChatId;
++  private @Nullable java.util.List<TdApi.Audio> profileAudios;
++  private int profileAudiosTotalCount;
++  private long profileAudiosLoadedUserId;
+ 
+   TdApi.BasicGroup group;
+   TdApi.BasicGroupFullInfo groupFull;
+@@ -1722,6 +1727,11 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+           view.setOnClickListener(ProfileController.this);
+           return new SettingHolder(view);
+         }
++        if (customViewType == MokoProfileMusicView.CUSTOM_VIEW_TYPE) {
++          MokoProfileMusicView view = new MokoProfileMusicView(parent.getContext(), ProfileController.this);
++          view.setId(R.id.moko_btn_profile_music);
++          return new SettingHolder(view);
++        }
+         return super.initCustom(parent, customViewType);
+       }
+ 
+@@ -1729,6 +1739,18 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+       protected void modifyCustom (SettingHolder holder, int position, ListItem item, int customViewType, View view, boolean isUpdate) {
+         if (customViewType == MokoPersonalChannelView.CUSTOM_VIEW_TYPE && view instanceof MokoPersonalChannelView) {
+           ((MokoPersonalChannelView) view).setChannel(tdlib, personalChannelChat, personalChannelLastMessage);
++        } else if (customViewType == MokoProfileMusicView.CUSTOM_VIEW_TYPE && view instanceof MokoProfileMusicView) {
++          TdApi.Audio first = userFull != null ? userFull.firstProfileAudio : null;
++          ((MokoProfileMusicView) view).setMusic(tdlib, first, profileAudios, profileAudiosTotalCount, () -> {
++            if (user != null) {
++              java.util.List<TdApi.Audio> list = profileAudios != null
++                ? profileAudios
++                : (first != null ? java.util.Collections.singletonList(first) : java.util.Collections.emptyList());
++              int total = Math.max(profileAudiosTotalCount, list.size());
++              MokoProfileMusicSheet.show(ProfileController.this, tdlib, user.id, TD.getUserName(user), list, total);
++            }
++            return kotlin.Unit.INSTANCE;
++          });
+         }
+       }
+ 
+@@ -2452,6 +2474,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     return new ListItem(ListItem.TYPE_CUSTOM - MokoPersonalChannelView.CUSTOM_VIEW_TYPE, R.id.moko_btn_personal_channel);
+   }
+ 
++  private ListItem newProfileMusicItem () {
++    return new ListItem(ListItem.TYPE_CUSTOM - MokoProfileMusicView.CUSTOM_VIEW_TYPE, R.id.moko_btn_profile_music);
++  }
++
+   private ListItem newPeerIdItem () {
+     return new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_peer_id, R.drawable.baseline_identifier_24, R.string.PeerId);
+   }
+@@ -2518,6 +2544,13 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+         items.add(newDescriptionItem());
+         addedCount++;
+       }
++      if (userFull.firstProfileAudio != null) {
++        if (addedCount > 0) {
++          items.add(new ListItem(ListItem.TYPE_SEPARATOR));
++        }
++        items.add(newProfileMusicItem());
++        addedCount++;
++      }
+     }
+ 
+     if (!TD.isBot(user)) {
+@@ -2559,6 +2592,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     if (userFull != null && userFull.personalChatId != 0 && (personalChannelChat == null || personalChannelLastMessage == null)) {
+       checkPersonalChannel();
+     }
++    if (userFull != null && userFull.firstProfileAudio != null && user != null && (profileAudios == null || profileAudiosLoadedUserId != user.id)) {
++      checkProfileMusic();
++    }
+   }
+ 
+   @WorkerThread
+@@ -2570,6 +2606,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     checkPersonalChannel();
+     checkBirthdate();
+     checkDescription();
++    checkProfileMusic();
+     checkGroupsInCommon();
+ 
+     /*if (userFull.commonChatCount > 0) {
+@@ -2656,7 +2693,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+         if (baseAdapter.indexOfViewById(R.id.btn_description) != -1) {
+           index++;
+         }
+-        addTopItem(newPhoneItem(), index); // after peer_id, username, description
++        if (baseAdapter.indexOfViewById(R.id.moko_btn_profile_music) != -1) {
++          index++;
++        }
++        addTopItem(newPhoneItem(), index); // after peer_id, username, description, profile_music
+       }
+     } else if (hasPhone) {
+       updateValuedItem(R.id.btn_phone);
+@@ -2886,6 +2926,68 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     });
+   }
+ 
++  private void checkProfileMusic () {
++    if (isEditing() || (mode != Mode.USER && mode != Mode.SECRET) || user == null) {
++      return;
++    }
++    final TdApi.Audio firstAudio = userFull != null ? userFull.firstProfileAudio : null;
++    final int foundIndex = baseAdapter.indexOfViewById(R.id.moko_btn_profile_music);
++    if (firstAudio == null) {
++      profileAudios = null;
++      profileAudiosTotalCount = 0;
++      profileAudiosLoadedUserId = 0;
++      if (foundIndex != -1) {
++        removeTopItem(foundIndex);
++      }
++      return;
++    }
++
++    if (foundIndex == -1) {
++      int index = 0;
++      if (baseAdapter.indexOfViewById(R.id.moko_btn_personal_channel) != -1) {
++        index++;
++      }
++      if (Settings.instance().showPeerIds() && baseAdapter.indexOfViewById(R.id.btn_peer_id) != -1) {
++        index++;
++      }
++      if (baseAdapter.indexOfViewById(R.id.btn_username) != -1) {
++        index++;
++      }
++      if (baseAdapter.indexOfViewById(R.id.btn_birthdate) != -1) {
++        index++;
++      }
++      if (baseAdapter.indexOfViewById(R.id.btn_description) != -1) {
++        index++;
++      }
++      addTopItem(newProfileMusicItem(), index);
++    } else {
++      baseAdapter.notifyItemChanged(foundIndex);
++    }
++
++    final long targetUserId = user.id;
++    if (profileAudiosLoadedUserId != targetUserId) {
++      profileAudiosLoadedUserId = targetUserId;
++      tdlib.send(new TdApi.GetUserProfileAudios(targetUserId, 0, 100), (audiosObj, error) -> {
++        if (audiosObj != null) {
++          final java.util.List<TdApi.Audio> fetched = audiosObj.audios != null
++            ? java.util.Arrays.asList(audiosObj.audios)
++            : java.util.Collections.emptyList();
++          final int total = Math.max(audiosObj.totalCount, fetched.size());
++          runOnUiThreadOptional(() -> {
++            if (user != null && user.id == targetUserId && userFull != null && userFull.firstProfileAudio != null) {
++              profileAudios = fetched;
++              profileAudiosTotalCount = total;
++              int idx = baseAdapter.indexOfViewById(R.id.moko_btn_profile_music);
++              if (idx != -1) {
++                baseAdapter.notifyItemChanged(idx);
++              }
++            }
++          });
++        }
++      });
++    }
++  }
++
+   private void checkBirthdate () {
+     if (isEditing()) {
+       return;
+@@ -5576,6 +5678,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     if (item.getViewType() == ListItem.TYPE_CUSTOM - MokoPersonalChannelView.CUSTOM_VIEW_TYPE) {
+       return MokoPersonalChannelView.measureHeight();
+     }
++    if (item.getViewType() == ListItem.TYPE_CUSTOM - MokoProfileMusicView.CUSTOM_VIEW_TYPE) {
++      return MokoProfileMusicView.measureHeight();
++    }
+     switch (item.getViewType()) {
+       case ListItem.TYPE_INFO_MULTILINE: {
+         if (itemId == R.id.btn_username) {
