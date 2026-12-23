@@ -35,5 +35,9 @@
     <item name="moko_btn_download_refresh" type="id" />
 
     <item name="moko_btn_personal_channel" type="id" />
+    <item name="moko_btn_add_personal_channel" type="id" />
+    <item name="moko_opt_channel_copy_link" type="id" />
+    <item name="moko_opt_channel_change" type="id" />
+    <item name="moko_opt_channel_remove" type="id" />
     <item name="moko_btn_profile_music" type="id" />
 </resources>

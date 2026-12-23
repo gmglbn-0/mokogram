@@ -66,4 +66,9 @@
 
     <string name="moko_rich_message_open">Read Full Article</string>
     <string name="moko_rich_message_article">Article</string>
+
+    <string name="moko_add_channel">Add channel</string>
+    <string name="moko_change_channel">Change channel</string>
+    <string name="moko_select_channel">Select channel</string>
+    <string name="moko_no_suitable_channels">No public channels available to link</string>
 </resources>

@@ -1,0 +1,205 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:41:48 +0400
+Subject: feature: manage personal channel in settings and profile
+
+---
+ .../challegram/ui/ProfileController.java      |   2 +
+ .../challegram/ui/SettingsController.java     | 124 +++++++++++++++++-
+ 2 files changed, 124 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+@@ -38,6 +38,7 @@ import android.widget.ImageView;
+ import android.widget.LinearLayout;
+ import android.widget.Toast;
+ 
++import dev.mokogram.ui.MokoPersonalChannelHelper;
+ import dev.mokogram.ui.MokoPersonalChannelView;
+ import dev.mokogram.ui.MokoProfileMusicSheet;
+ import dev.mokogram.ui.MokoProfileMusicView;
+@@ -1725,6 +1726,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+           MokoPersonalChannelView view = new MokoPersonalChannelView(parent.getContext(), ProfileController.this);
+           view.setId(R.id.moko_btn_personal_channel);
+           view.setOnClickListener(ProfileController.this);
++          view.setOnLongClickListener(v -> MokoPersonalChannelHelper.showChannelOptions(ProfileController.this, tdlib, personalChannelChat, user != null && tdlib.isSelfUserId(user.id)));
+           return new SettingHolder(view);
+         }
+         if (customViewType == MokoProfileMusicView.CUSTOM_VIEW_TYPE) {
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java b/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java
+@@ -22,6 +22,9 @@ import android.view.View;
+ import android.view.ViewGroup;
+ import android.widget.LinearLayout;
+ 
++import dev.mokogram.ui.MokoPersonalChannelHelper;
++import dev.mokogram.ui.MokoPersonalChannelView;
++
+ import androidx.annotation.DrawableRes;
+ import androidx.annotation.IntDef;
+ import androidx.annotation.Nullable;
+@@ -479,6 +482,25 @@ public class SettingsController extends ViewController<Void> implements
+     this.contentView.setLayoutManager(new LinearLayoutManager(context, RecyclerView.VERTICAL, false));
+     this.contentView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+     this.adapter = new SettingsAdapter(this) {
++      @Override
++      protected SettingHolder initCustom (ViewGroup parent, int customViewType) {
++        if (customViewType == MokoPersonalChannelView.CUSTOM_VIEW_TYPE) {
++          MokoPersonalChannelView view = new MokoPersonalChannelView(parent.getContext(), SettingsController.this);
++          view.setId(R.id.moko_btn_personal_channel);
++          view.setOnClickListener(SettingsController.this);
++          view.setOnLongClickListener(SettingsController.this);
++          return new SettingHolder(view);
++        }
++        return super.initCustom(parent, customViewType);
++      }
++
++      @Override
++      protected void modifyCustom (SettingHolder holder, int position, ListItem item, int customViewType, View view, boolean isUpdate) {
++        if (customViewType == MokoPersonalChannelView.CUSTOM_VIEW_TYPE && view instanceof MokoPersonalChannelView) {
++          ((MokoPersonalChannelView) view).setChannel(tdlib, personalChannelChat, personalChannelLastMessage);
++        }
++      }
++
+       @Override
+       public void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
+         boolean hasError = false;
+@@ -884,7 +906,9 @@ public class SettingsController extends ViewController<Void> implements
+   @Override
+   public boolean onLongClick (View v) {
+     final int viewId = v.getId();
+-    if (viewId == R.id.btn_build) {
++    if (viewId == R.id.moko_btn_personal_channel) {
++      return MokoPersonalChannelHelper.showChannelOptions(this, tdlib, personalChannelChat, true);
++    } else if (viewId == R.id.btn_build) {
+       showBuildOptions(true);
+       return true;
+     }
+@@ -943,6 +967,10 @@ public class SettingsController extends ViewController<Void> implements
+   }
+ 
+   private @Nullable TdApi.UserFullInfo userFull;
++  private @Nullable TdApi.Chat personalChannelChat;
++  private @Nullable TdApi.Message personalChannelLastMessage;
++  private long personalChannelLoadingChatId;
++  private long personalChannelHistoryLoadedChatId;
+ 
+   private void processUserFull (final TdApi.UserFullInfo userFull) {
+     if (userFull == null) {
+@@ -950,11 +978,97 @@ public class SettingsController extends ViewController<Void> implements
+     }
+     executeOnUiThreadOptional(() -> {
+       this.userFull = userFull;
++      checkPersonalChannel();
+       checkBirthdate();
+       setBio(userFull.bio);
+     });
+   }
+ 
++  private static ListItem newPersonalChannelItem () {
++    return new ListItem(ListItem.TYPE_CUSTOM - MokoPersonalChannelView.CUSTOM_VIEW_TYPE, R.id.moko_btn_personal_channel);
++  }
++
++  private static ListItem newAddPersonalChannelItem () {
++    return new ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_add_personal_channel, R.drawable.baseline_bullhorn_24, R.string.moko_add_channel);
++  }
++
++  private void checkPersonalChannel () {
++    if (adapter == null) {
++      return;
++    }
++    final long personalChatId = userFull != null ? userFull.personalChatId : 0;
++    final int channelPos = adapter.indexOfViewById(R.id.moko_btn_personal_channel);
++    final int addPos = adapter.indexOfViewById(R.id.moko_btn_add_personal_channel);
++
++    if (personalChatId == 0) {
++      personalChannelChat = null;
++      personalChannelLastMessage = null;
++      personalChannelLoadingChatId = 0;
++      personalChannelHistoryLoadedChatId = 0;
++      if (channelPos != -1) {
++        adapter.getItems().set(channelPos, newAddPersonalChannelItem());
++        adapter.notifyItemChanged(channelPos);
++      } else if (addPos == -1) {
++        adapter.addItems(1, newAddPersonalChannelItem(), new ListItem(ListItem.TYPE_SEPARATOR));
++      }
++      return;
++    }
++
++    if (personalChannelChat == null || personalChannelChat.id != personalChatId) {
++      TdApi.Chat cached = tdlib.chat(personalChatId);
++      if (cached != null) {
++        personalChannelChat = cached;
++        personalChannelLastMessage = cached.lastMessage;
++      } else {
++        if (personalChannelLoadingChatId != personalChatId) {
++          personalChannelLoadingChatId = personalChatId;
++          tdlib.send(new TdApi.GetChat(personalChatId), (chatObj, error) -> runOnUiThreadOptional(() -> {
++            if (userFull != null && userFull.personalChatId == personalChatId && chatObj != null) {
++              personalChannelChat = chatObj;
++              personalChannelLastMessage = chatObj.lastMessage;
++              checkPersonalChannel();
++            }
++          }));
++        }
++        return;
++      }
++    }
++
++    if (addPos != -1) {
++      adapter.getItems().set(addPos, newPersonalChannelItem());
++      adapter.notifyItemChanged(addPos);
++    } else if (channelPos == -1) {
++      adapter.addItems(1, newPersonalChannelItem(), new ListItem(ListItem.TYPE_SEPARATOR));
++    } else {
++      adapter.notifyItemChanged(channelPos);
++    }
++
++    if (personalChannelLastMessage == null) {
++      loadPersonalChannelLastMessage(personalChatId);
++    }
++  }
++
++  private void loadPersonalChannelLastMessage (final long chatId) {
++    if (personalChannelHistoryLoadedChatId == chatId) {
++      return;
++    }
++    personalChannelHistoryLoadedChatId = chatId;
++    tdlib.send(new TdApi.GetChatHistory(chatId, 0, 0, 1, false), (messages, error) -> {
++      if (messages != null && messages.messages != null && messages.messages.length > 0) {
++        final TdApi.Message lastMsg = messages.messages[0];
++        runOnUiThreadOptional(() -> {
++          if (userFull != null && userFull.personalChatId == chatId) {
++            personalChannelLastMessage = lastMsg;
++            int idx = adapter.indexOfViewById(R.id.moko_btn_personal_channel);
++            if (idx != -1) {
++              adapter.notifyItemChanged(idx);
++            }
++          }
++        });
++      }
++    });
++  }
++
+   private static ListItem newBirthdateItem () {
+     return new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_birthdate, R.drawable.baseline_cake_variant_24, R.string.Birthdate).setContentStrings(R.string.LoadingInformation, R.string.SetBirthdate);
+   }
+@@ -1247,7 +1361,13 @@ public class SettingsController extends ViewController<Void> implements
+       return;
+     }
+     final int viewId = v.getId();
+-    if (viewId == R.id.btn_bio) {
++    if (viewId == R.id.moko_btn_personal_channel) {
++      if (userFull != null && userFull.personalChatId != 0) {
++        tdlib.ui().openChat(this, userFull.personalChatId, new TdlibUi.ChatOpenParameters().keepStack().removeDuplicates());
++      }
++    } else if (viewId == R.id.moko_btn_add_personal_channel) {
++      MokoPersonalChannelHelper.openChannelPicker(this, tdlib, 0L);
++    } else if (viewId == R.id.btn_bio) {
+       EditBioController c = new EditBioController(context, tdlib);
+       c.setArguments(new EditBioController.Arguments(about != null ? about.text : "", 0));
+       navigateTo(c);
