@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:07:37 +0400
+Subject: feature: hide timestamps on stickers when enabled
+
+---
+ .../main/java/org/thunderdog/challegram/data/TGMessage.java    | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+@@ -1569,6 +1569,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+   }
+ 
+   private boolean useBubbleTime () {
++    if (this instanceof TGMessageSticker && dev.mokogram.MokoPrefs.isHideStickerTimestampsEnabled(org.thunderdog.challegram.unsorted.AppContext.get())) {
++      return false;
++    }
+     return !headerDisabled() && (!useForward() || (isOutgoing() || (flags & FLAG_HEADER_ENABLED) != 0)) && !(this instanceof TGMessageCall);
+   }
+ 

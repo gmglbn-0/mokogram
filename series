@@ -2,3 +2,4 @@ misc/mokogram-setup.patch
 hooks/settings-entry.patch
 feature/message-details.patch
 feature/square-avatars.patch
+feature/sticker-timestamps.patch
