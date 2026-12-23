@@ -98,9 +98,8 @@ jobs:
             "ndk;$NDK_VERSION" \
             "cmake;$CMAKE_VERSION"
 
-          rustup toolchain install "$RUST_VERSION" --profile minimal
-          rustup target add --toolchain "$RUST_VERSION" \
-            aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component rust-src \
+            --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
       - name: Configure local.properties & build APK
         env:
@@ -137,7 +136,7 @@ jobs:
             EXTRA_ARGS="-PuseLegacyNdk=true"
           fi
 
-          pnpm run gradle --worktree "$WORKTREE" -- ":app:assemble${{ matrix.task_flavor }}${BUILD_VARIANT}" $EXTRA_ARGS
+          (cd "$WORKTREE" && ./gradlew ":app:assemble${{ matrix.task_flavor }}${BUILD_VARIANT}" $EXTRA_ARGS)
 
           mkdir -p "$RUNNER_TEMP/apks"
           cp "$WORKTREE/app/build/outputs/apk/${{ matrix.flavor }}/${BUILD_DIR}"/*.apk "$RUNNER_TEMP/apks/"
