@@ -13,6 +13,7 @@ object MokoPrefs {
   private const val KEY_SQUARE_AVATARS = "square_avatars"
   private const val KEY_HIGH_RES_PHOTOS = "high_res_photos"
   private const val KEY_HIDE_STICKER_TIMESTAMPS = "hide_sticker_timestamps"
+  private const val KEY_SHOW_MESSAGE_SECONDS = "show_message_seconds"
   private const val KEY_MESSAGE_DETAILS = "message_details"
   private const val KEY_DECLUTTER_UI = "declutter_ui"
   private const val KEY_STICKER_SCALE_PERCENT = "sticker_scale_percent"
@@ -65,6 +66,15 @@ object MokoPrefs {
   @JvmStatic
   fun setHideStickerTimestampsEnabled(context: Context, enabled: Boolean) {
     prefs(context).edit().putBoolean(KEY_HIDE_STICKER_TIMESTAMPS, enabled).apply()
+  }
+
+  @JvmStatic
+  fun isShowMessageSecondsEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_SHOW_MESSAGE_SECONDS, false)
+
+  @JvmStatic
+  fun setShowMessageSecondsEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_SHOW_MESSAGE_SECONDS, enabled).apply()
   }
 
   @JvmStatic

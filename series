@@ -14,4 +14,5 @@ feature/monet-themes.patch
 feature/splash-screen.patch
 feature/profile-personal-channel.patch
 feature/profile-music.patch
+feature/message-seconds.patch
 feature/rich-messages.patch

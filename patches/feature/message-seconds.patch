@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:21:41 +0400
+Subject: feature: show seconds on message timestamps when enabled
+
+---
+ .../java/org/thunderdog/challegram/core/Lang.java  | 14 +++++++++++++-
+ .../org/thunderdog/challegram/data/TGMessage.java  |  4 ++--
+ 2 files changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/core/Lang.java b/app/src/main/java/org/thunderdog/challegram/core/Lang.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/core/Lang.java
++++ b/app/src/main/java/org/thunderdog/challegram/core/Lang.java
+@@ -2113,6 +2113,18 @@ public class Lang {
+     return systemTime(timeMs, STYLE_SHORT, "h:mm a", "H:mm");
+   }
+ 
++  public static String timeWithSeconds (long unixTime, TimeUnit unit) {
++    long timeMs = unit.toMillis(unixTime);
++    return systemTime(timeMs, STYLE_MEDIUM, "h:mm:ss a", "H:mm:ss");
++  }
++
++  public static String messageTime (long unixTime, TimeUnit unit) {
++    if (dev.mokogram.MokoPrefs.isShowMessageSecondsEnabled(org.thunderdog.challegram.unsorted.AppContext.get())) {
++      return timeWithSeconds(unixTime, unit);
++    }
++    return time(unixTime, unit);
++  }
++
+   public static String hour (long unixTime, TimeUnit unit) {
+     long timeMs = unit.toMillis(unixTime);
+     return dateFormat(UI.needAmPm() ? "hh a" : "HH", timeMs);
+@@ -2169,7 +2181,7 @@ public class Lang {
+     int year = c.get(Calendar.YEAR);
+     Calendar now = DateUtils.getNowCalendar();
+     if (now.get(Calendar.DAY_OF_YEAR) == dayOfYear && now.get(Calendar.YEAR) == year) {
+-      return time(c);
++      return messageTime(c.getTimeInMillis(), TimeUnit.MILLISECONDS);
+     }
+     int days = (int) TimeUnit.MILLISECONDS.toDays(DateUtils.getStartOfDay(now) - DateUtils.getStartOfDay(c));
+     if (days > 0 && days <= 7) {
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+@@ -688,11 +688,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+       }
+     } else if (forceForwardOrImportInfo() && getForwardOrImportDate() != 0) {
+       int date = getForwardOrImportDate();
+-      b.append(DateUtils.isSameDay(date, msg.date) ? Lang.time(date, TimeUnit.SECONDS) : Lang.getRelativeTimestampShort(date, TimeUnit.SECONDS));
++      b.append(DateUtils.isSameDay(date, msg.date) ? Lang.messageTime(date, TimeUnit.SECONDS) : Lang.getRelativeTimestampShort(date, TimeUnit.SECONDS));
+     } else {
+       int date = replaceTimeWithEditTime() ? msg.editDate : msg.date;
+       if (date != 0) {
+-        b.append(Lang.time(date, TimeUnit.SECONDS));
++        b.append(Lang.messageTime(date, TimeUnit.SECONDS));
+       }
+     }
+ 
