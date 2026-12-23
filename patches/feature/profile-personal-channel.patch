@@ -1,0 +1,269 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:00:43 +0400
+Subject: feature: display personal channel in user profile
+
+---
+ .../challegram/ui/ProfileController.java      | 143 ++++++++++++++++++
+ 1 file changed, 143 insertions(+)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+@@ -38,6 +38,8 @@ import android.widget.ImageView;
+ import android.widget.LinearLayout;
+ import android.widget.Toast;
+ 
++import dev.mokogram.ui.MokoPersonalChannelView;
++
+ import androidx.annotation.AnyThread;
+ import androidx.annotation.IdRes;
+ import androidx.annotation.IntDef;
+@@ -278,6 +280,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+   private TdApi.User user;
+   private TdApi.SecretChat secretChat;
+   private TdApi.UserFullInfo userFull;
++  private @Nullable TdApi.Chat personalChannelChat;
++  private @Nullable TdApi.Message personalChannelLastMessage;
++  private long personalChannelLoadingChatId;
++  private long personalChannelHistoryLoadedChatId;
+ 
+   TdApi.BasicGroup group;
+   TdApi.BasicGroupFullInfo groupFull;
+@@ -1708,6 +1714,24 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+ 
+     // Base adapter
+     baseAdapter = new SettingsAdapter(this) {
++      @Override
++      protected SettingHolder initCustom (ViewGroup parent, int customViewType) {
++        if (customViewType == MokoPersonalChannelView.CUSTOM_VIEW_TYPE) {
++          MokoPersonalChannelView view = new MokoPersonalChannelView(parent.getContext(), ProfileController.this);
++          view.setId(R.id.moko_btn_personal_channel);
++          view.setOnClickListener(ProfileController.this);
++          return new SettingHolder(view);
++        }
++        return super.initCustom(parent, customViewType);
++      }
++
++      @Override
++      protected void modifyCustom (SettingHolder holder, int position, ListItem item, int customViewType, View view, boolean isUpdate) {
++        if (customViewType == MokoPersonalChannelView.CUSTOM_VIEW_TYPE && view instanceof MokoPersonalChannelView) {
++          ((MokoPersonalChannelView) view).setChannel(tdlib, personalChannelChat, personalChannelLastMessage);
++        }
++      }
++
+       @Override
+       protected void setChatData (ListItem item, int position, BetterChatView chatView) {
+         chatView.setEnabled(false);
+@@ -2424,6 +2448,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     return new ListItem(ListItem.TYPE_INFO_MULTILINE, R.id.btn_description, R.drawable.baseline_info_24, TD.isBot(user) ? R.string.BotInfo : isUserMode() ? R.string.UserBio : R.string.Description);
+   }
+ 
++  private ListItem newPersonalChannelItem () {
++    return new ListItem(ListItem.TYPE_CUSTOM - MokoPersonalChannelView.CUSTOM_VIEW_TYPE, R.id.moko_btn_personal_channel);
++  }
++
+   private ListItem newPeerIdItem () {
+     return new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_peer_id, R.drawable.baseline_identifier_24, R.string.PeerId);
+   }
+@@ -2442,7 +2470,24 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     items.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET));
+ 
+     int addedCount = 0;
++    if (userFull != null && userFull.personalChatId != 0) {
++      if (personalChannelChat == null || personalChannelChat.id != userFull.personalChatId) {
++        TdApi.Chat cached = tdlib.chat(userFull.personalChatId);
++        if (cached != null) {
++          personalChannelChat = cached;
++          personalChannelLastMessage = cached.lastMessage;
++        }
++      }
++      if (personalChannelChat != null && personalChannelChat.id == userFull.personalChatId) {
++        items.add(newPersonalChannelItem());
++        addedCount++;
++      }
++    }
++
+     if (Settings.instance().showPeerIds()) {
++      if (addedCount > 0) {
++        items.add(new ListItem(ListItem.TYPE_SEPARATOR));
++      }
+       items.add(newPeerIdItem());
+       addedCount++;
+     }
+@@ -2510,6 +2555,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     addMediaItems(items);
+ 
+     baseAdapter.setItems(items, false);
++
++    if (userFull != null && userFull.personalChatId != 0 && (personalChannelChat == null || personalChannelLastMessage == null)) {
++      checkPersonalChannel();
++    }
+   }
+ 
+   @WorkerThread
+@@ -2518,6 +2567,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+   }
+ 
+   private void addFullCells (TdApi.UserFullInfo userFull) {
++    checkPersonalChannel();
+     checkBirthdate();
+     checkDescription();
+     checkGroupsInCommon();
+@@ -2594,6 +2644,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+         removeTopItem(index);
+       } else {
+         index = 0;
++        if (baseAdapter.indexOfViewById(R.id.moko_btn_personal_channel) != -1) {
++          index++;
++        }
+         if (Settings.instance().showPeerIds() && baseAdapter.indexOfViewById(R.id.btn_peer_id) != -1) {
+           index++;
+         }
+@@ -2764,6 +2817,75 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     return false;
+   }
+ 
++  private void checkPersonalChannel () {
++    if (isEditing() || (mode != Mode.USER && mode != Mode.SECRET)) {
++      return;
++    }
++    final long personalChatId = userFull != null ? userFull.personalChatId : 0;
++    final int foundIndex = baseAdapter.indexOfViewById(R.id.moko_btn_personal_channel);
++    if (personalChatId == 0) {
++      personalChannelChat = null;
++      personalChannelLastMessage = null;
++      personalChannelLoadingChatId = 0;
++      personalChannelHistoryLoadedChatId = 0;
++      if (foundIndex != -1) {
++        removeTopItem(foundIndex);
++      }
++      return;
++    }
++
++    if (personalChannelChat == null || personalChannelChat.id != personalChatId) {
++      TdApi.Chat cached = tdlib.chat(personalChatId);
++      if (cached != null) {
++        personalChannelChat = cached;
++        personalChannelLastMessage = cached.lastMessage;
++      } else {
++        if (personalChannelLoadingChatId != personalChatId) {
++          personalChannelLoadingChatId = personalChatId;
++          tdlib.send(new TdApi.GetChat(personalChatId), (chatObj, error) -> runOnUiThreadOptional(() -> {
++            if (userFull != null && userFull.personalChatId == personalChatId && chatObj != null) {
++              personalChannelChat = chatObj;
++              personalChannelLastMessage = chatObj.lastMessage;
++              checkPersonalChannel();
++            }
++          }));
++        }
++        return;
++      }
++    }
++
++    if (foundIndex == -1) {
++      addTopItem(newPersonalChannelItem(), 0);
++    } else {
++      baseAdapter.notifyItemChanged(foundIndex);
++    }
++
++    if (personalChannelLastMessage == null) {
++      loadPersonalChannelLastMessage(personalChatId);
++    }
++  }
++
++  private void loadPersonalChannelLastMessage (final long chatId) {
++    if (personalChannelHistoryLoadedChatId == chatId) {
++      return;
++    }
++    personalChannelHistoryLoadedChatId = chatId;
++    tdlib.send(new TdApi.GetChatHistory(chatId, 0, 0, 1, false), (messages, error) -> {
++      if (messages != null && messages.messages != null && messages.messages.length > 0) {
++        final TdApi.Message lastMsg = messages.messages[0];
++        runOnUiThreadOptional(() -> {
++          if (userFull != null && userFull.personalChatId == chatId) {
++            personalChannelLastMessage = lastMsg;
++            int idx = baseAdapter.indexOfViewById(R.id.moko_btn_personal_channel);
++            if (idx != -1) {
++              baseAdapter.notifyItemChanged(idx);
++            }
++          }
++        });
++      }
++    });
++  }
++
+   private void checkBirthdate () {
+     if (isEditing()) {
+       return;
+@@ -2776,6 +2898,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+         removeTopItem(foundIndex);
+       } else {
+         int index = 0;
++        if (baseAdapter.indexOfViewById(R.id.moko_btn_personal_channel) != -1) {
++          index++;
++        }
+         if (Settings.instance().showPeerIds() && baseAdapter.indexOfViewById(R.id.btn_peer_id) != -1) {
+           index++;
+         }
+@@ -2803,6 +2928,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+         setDescription();
+ 
+         int index = 0;
++        if (baseAdapter.indexOfViewById(R.id.moko_btn_personal_channel) != -1) {
++          index++;
++        }
+         if (Settings.instance().showPeerIds() && baseAdapter.indexOfViewById(R.id.btn_peer_id) != -1) {
+           index++;
+         }
+@@ -2901,6 +3029,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+         ListItem usernameItem = newUsernameItem();
+         if (usernameItem != null) {
+           int index = 0;
++          if (baseAdapter.indexOfViewById(R.id.moko_btn_personal_channel) != -1) {
++            index++;
++          }
+           if (Settings.instance().showPeerIds() && baseAdapter.indexOfViewById(R.id.btn_peer_id) != -1) {
+             index++;
+           }
+@@ -3092,6 +3223,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     addMediaItems(items);
+ 
+     baseAdapter.setItems(items, false);
++
++    if (userFull != null && userFull.personalChatId != 0 && (personalChannelChat == null || personalChannelLastMessage == null)) {
++      checkPersonalChannel();
++    }
+   }
+ 
+   @WorkerThread
+@@ -4777,6 +4912,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+       if (c != null) {
+         ((SharedBaseController<?>) c).shareMessages();
+       }
++    } else if (viewId == R.id.moko_btn_personal_channel) {
++      if (userFull != null && userFull.personalChatId != 0) {
++        tdlib.ui().openChat(this, userFull.personalChatId, new TdlibUi.ChatOpenParameters().keepStack().removeDuplicates());
++      }
+     } else if (viewId == R.id.btn_phone) {
+       tdlib.ui().handleProfileClick(this, v, v.getId(), user, false);
+     } else if (viewId == R.id.btn_useExplicitDice) {
+@@ -5434,6 +5573,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+ 
+   private int calculateHeight (int position, int width, ListItem item) {
+     final int itemId = item.getId();
++    if (item.getViewType() == ListItem.TYPE_CUSTOM - MokoPersonalChannelView.CUSTOM_VIEW_TYPE) {
++      return MokoPersonalChannelView.measureHeight();
++    }
+     switch (item.getViewType()) {
+       case ListItem.TYPE_INFO_MULTILINE: {
+         if (itemId == R.id.btn_username) {
+@@ -6265,6 +6407,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
+     tdlib.uiExecute(() -> {
+       if (isUpdate) {
+         checkUserButtons();
++        checkPersonalChannel();
+         checkGroupsInCommon();
+         checkDescription();
+         if (mode == Mode.EDIT_BOT_USER) {
