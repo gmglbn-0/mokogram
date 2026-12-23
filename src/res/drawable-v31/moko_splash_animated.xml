@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+
+            <group
+                android:name="logo_group"
+                android:pivotX="54"
+                android:pivotY="54"
+                android:scaleX="0.90"
+                android:scaleY="0.90">
+
+                <!-- Katakana モ (Mo) -->
+                <path
+                    android:name="mo_top"
+                    android:fillColor="#00000000"
+                    android:pathData="M31,41 L50,41"
+                    android:strokeAlpha="0"
+                    android:strokeColor="@color/moko_launcher_fg"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeWidth="4.6"
+                    android:trimPathEnd="0" />
+
+                <path
+                    android:name="mo_mid"
+                    android:fillColor="#00000000"
+                    android:pathData="M27,53 L53,53"
+                    android:strokeAlpha="0"
+                    android:strokeColor="@color/moko_launcher_fg"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeWidth="4.6"
+                    android:trimPathEnd="0" />
+
+                <path
+                    android:name="mo_hook"
+                    android:fillColor="#00000000"
+                    android:pathData="M40,41 L40,64 Q40,69 45,69 L51,69"
+                    android:strokeAlpha="0"
+                    android:strokeColor="@color/moko_launcher_fg"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeWidth="4.6"
+                    android:trimPathEnd="0" />
+
+                <!-- Katakana コ (Ko) -->
+                <path
+                    android:name="ko_top_right"
+                    android:fillColor="#00000000"
+                    android:pathData="M61,41 L79,41 L79,69"
+                    android:strokeAlpha="0"
+                    android:strokeColor="@color/moko_launcher_fg"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeWidth="4.6"
+                    android:trimPathEnd="0" />
+
+                <path
+                    android:name="ko_bottom"
+                    android:fillColor="#00000000"
+                    android:pathData="M60,69 L79,69"
+                    android:strokeAlpha="0"
+                    android:strokeColor="@color/moko_launcher_fg"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeWidth="4.6"
+                    android:trimPathEnd="0" />
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <!-- Subtle springy scale-in of the whole logo -->
+    <target android:name="logo_group">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="700"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleX"
+                    android:startOffset="30"
+                    android:valueFrom="0.90"
+                    android:valueTo="1.0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="700"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleY"
+                    android:startOffset="30"
+                    android:valueFrom="0.90"
+                    android:valueTo="1.0"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- Stroke 1: モ top horizontal -->
+    <target android:name="mo_top">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="30"
+                    android:propertyName="strokeAlpha"
+                    android:startOffset="40"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="200"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="trimPathEnd"
+                    android:startOffset="40"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- Stroke 2: モ middle horizontal -->
+    <target android:name="mo_mid">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="30"
+                    android:propertyName="strokeAlpha"
+                    android:startOffset="130"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="220"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="trimPathEnd"
+                    android:startOffset="130"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- Stroke 3: モ vertical + bottom hook -->
+    <target android:name="mo_hook">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="30"
+                    android:propertyName="strokeAlpha"
+                    android:startOffset="230"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="280"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="trimPathEnd"
+                    android:startOffset="230"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- Stroke 4: コ top + right vertical -->
+    <target android:name="ko_top_right">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="30"
+                    android:propertyName="strokeAlpha"
+                    android:startOffset="340"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="280"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="trimPathEnd"
+                    android:startOffset="340"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- Stroke 5: コ bottom horizontal -->
+    <target android:name="ko_bottom">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="30"
+                    android:propertyName="strokeAlpha"
+                    android:startOffset="490"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="210"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="trimPathEnd"
+                    android:startOffset="490"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+</animated-vector>

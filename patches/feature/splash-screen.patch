@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 02:22:50 +0400
+Subject: feature: add animated Mokogram splash screen
+
+---
+ app/src/main/java/org/thunderdog/challegram/MainActivity.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/MainActivity.java b/app/src/main/java/org/thunderdog/challegram/MainActivity.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/MainActivity.java
++++ b/app/src/main/java/org/thunderdog/challegram/MainActivity.java
+@@ -132,6 +132,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
+   @Override
+   public void onCreate (Bundle savedInstanceState) {
+     super.onCreate(savedInstanceState);
++    dev.mokogram.MokoSplashScreen.install(this);
+ 
+     Log.i("MainActivity.onCreate");
+ 
