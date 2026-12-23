@@ -34,6 +34,13 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_btn_hide_phone -> {
             view.toggler.setRadioEnabled(Settings.instance().needHidePhoneNumber(), isUpdate)
           }
+          R.id.moko_btn_declutter_links -> {
+            view.toggler.setRadioEnabled(MokoPrefs.isDeclutterLinksEnabled(context), isUpdate)
+          }
+          R.id.moko_btn_web_preview_replacements -> {
+            val enabled = MokoPrefs.isWebPreviewReplacementsEnabled(context)
+            view.setData(Lang.getString(if (enabled) R.string.moko_state_on else R.string.moko_state_off))
+          }
           R.id.moko_btn_square_avatars -> {
             view.toggler.setRadioEnabled(MokoPrefs.isSquareAvatarsEnabled(context), isUpdate)
           }
@@ -77,6 +84,10 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_hide_phone, 0, R.string.moko_pref_hide_phone),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
       ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_hide_phone_note),
+      ListItem(ListItem.TYPE_SHADOW_TOP),
+      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_declutter_links, 0, R.string.moko_pref_declutter_links),
+      ListItem(ListItem.TYPE_SHADOW_BOTTOM),
+      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_declutter_links_note),
 
       ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_appearance),
       ListItem(ListItem.TYPE_SHADOW_TOP),
@@ -100,6 +111,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_sticker_scale, 0, R.string.moko_pref_sticker_scale),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_message_details, 0, R.string.moko_pref_message_details),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_web_preview_replacements, 0, R.string.moko_pref_web_preview_replacements),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_downloads, 0, R.string.moko_downloads_title),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
@@ -127,10 +140,23 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
     recyclerView.adapter = adapter
   }
 
+  override fun onFocus() {
+    super.onFocus()
+    if (::adapter.isInitialized) {
+      adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
+    }
+  }
+
   override fun onClick(v: View) {
     when (v.id) {
       R.id.moko_btn_hide_phone -> {
         Settings.instance().setHidePhoneNumber(adapter.toggleView(v))
+      }
+      R.id.moko_btn_declutter_links -> {
+        MokoPrefs.setDeclutterLinksEnabled(context, adapter.toggleView(v))
+      }
+      R.id.moko_btn_web_preview_replacements -> {
+        navigateTo(MokoWebPreviewSettingsController(context, tdlib))
       }
       R.id.moko_btn_square_avatars -> {
         MokoPrefs.setSquareAvatarsEnabled(context, adapter.toggleView(v))
@@ -176,6 +202,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       }
       R.id.moko_btn_reset -> {
         MokoPrefs.resetAll(context)
+        adapter.updateValuedSettingById(R.id.moko_btn_declutter_links)
+        adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
         adapter.updateValuedSettingById(R.id.moko_btn_square_avatars)
         adapter.updateValuedSettingById(R.id.moko_btn_declutter_ui)
         adapter.updateValuedSettingById(R.id.moko_btn_high_res_photos)

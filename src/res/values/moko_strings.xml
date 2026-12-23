@@ -9,6 +9,24 @@
 
     <string name="moko_pref_hide_phone">Hide phone number</string>
     <string name="moko_pref_hide_phone_note">Masks your phone number in Settings, Drawer, and your profile.</string>
+    <string name="moko_pref_declutter_links">Declutter tracking links</string>
+    <string name="moko_pref_declutter_links_note">Strips tracking parameters like ?si=*, utm_*, and randomized Instagram/Threads share flags when pasting or previewing links.</string>
+    <string name="moko_pref_web_preview_replacements">Web preview replacements</string>
+    <string name="moko_web_preview_title">Web preview replacements</string>
+    <string name="moko_web_preview_enable">Enable replacements</string>
+    <string name="moko_web_preview_note">Regex replacements applied to URLs when fetching web previews. Tap to edit, long-press to delete.</string>
+    <string name="moko_web_preview_paste">Replace when pasting</string>
+    <string name="moko_web_preview_add">Add replacement</string>
+    <string name="moko_web_preview_edit">Edit replacement</string>
+    <string name="moko_web_preview_pattern_hint">Regex pattern (e.g. (?:x|twitter)\\.com/(.*))</string>
+    <string name="moko_web_preview_replacement_hint">Replacement (e.g. fxtwitter.com/$1)</string>
+    <string name="moko_web_preview_delete">Delete</string>
+    <string name="moko_web_preview_delete_confirm">Delete this replacement rule?</string>
+    <string name="moko_web_preview_reset">Reset to defaults</string>
+    <string name="moko_web_preview_reset_done">Replacements reset to defaults</string>
+    <string name="moko_web_preview_invalid_regex">Invalid regex: %s</string>
+    <string name="moko_state_on">On</string>
+    <string name="moko_state_off">Off</string>
     <string name="moko_pref_square_avatars">Square avatars</string>
     <string name="moko_pref_high_res_photos">High-resolution photo uploads (2560px)</string>
     <string name="moko_pref_sticker_timestamps">Hide timestamps on stickers</string>

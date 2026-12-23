@@ -19,3 +19,4 @@ feature/service-message-time.patch
 feature/rich-messages.patch
 feature/profile-personal-channel-manage.patch
 feature/notification-icon.patch
+feature/web-preview-replacements.patch

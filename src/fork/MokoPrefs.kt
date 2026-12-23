@@ -22,6 +22,21 @@ object MokoPrefs {
   private const val KEY_BACKGROUND_CONNECTION = "background_connection"
   private const val KEY_DRAWER_HIDDEN = "drawer_hidden_items"
   private const val KEY_DRAWER_ORDER = "drawer_item_order"
+  private const val KEY_DECLUTTER_LINKS = "declutter_links"
+  private const val KEY_WEB_PREVIEW_REPLACEMENTS = "web_preview_replacements"
+  private const val KEY_WEB_PREVIEW_REPLACE_ON_PASTE = "web_preview_replace_on_paste"
+  private const val KEY_WEB_PREVIEW_RULES = "web_preview_rules"
+
+  data class WebPreviewRule(val pattern: String, val replacement: String)
+
+  val DEFAULT_WEB_PREVIEW_RULES: List<WebPreviewRule> = listOf(
+    WebPreviewRule("(?<![a-zA-Z0-9.-])(?:www\\.)?(?:x|twitter)\\.com/(.*)", "fxtwitter.com/$1"),
+    WebPreviewRule("(?<![a-zA-Z0-9.-])(?:www\\.)?instagram\\.com/(.*)", "kkinstagram.com/$1"),
+    WebPreviewRule("(?<![a-zA-Z0-9.-])(vm|vt|www)\\.tiktok\\.com/(.*)", "$1.kktiktok.com/$2"),
+    WebPreviewRule("(?<![a-zA-Z0-9.-])(?:www\\.)?reddit\\.com/(.*)", "www.rxddit.com/$1"),
+    WebPreviewRule("(?<![a-zA-Z0-9.-])bsky\\.app/(.*)", "fxbsky.app/$1"),
+    WebPreviewRule("(?<![a-zA-Z0-9.-])(?:www\\.)?pixiv\\.net/(.*)", "www.phixiv.net/$1"),
+  )
 
   const val DEFAULT_STICKER_SCALE_PERCENT = 100
   const val MIN_STICKER_SCALE_PERCENT = 50
@@ -164,6 +179,70 @@ object MokoPrefs {
   @JvmStatic
   fun setDrawerOrder(context: Context, order: List<String>) {
     prefs(context).edit().putString(KEY_DRAWER_ORDER, order.joinToString(",")).apply()
+  }
+
+  @JvmStatic
+  fun isDeclutterLinksEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_DECLUTTER_LINKS, true)
+
+  @JvmStatic
+  fun setDeclutterLinksEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_DECLUTTER_LINKS, enabled).apply()
+  }
+
+  @JvmStatic
+  fun isWebPreviewReplacementsEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_WEB_PREVIEW_REPLACEMENTS, false)
+
+  @JvmStatic
+  fun setWebPreviewReplacementsEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_WEB_PREVIEW_REPLACEMENTS, enabled).apply()
+  }
+
+  @JvmStatic
+  fun isWebPreviewReplaceOnPasteEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_WEB_PREVIEW_REPLACE_ON_PASTE, false)
+
+  @JvmStatic
+  fun setWebPreviewReplaceOnPasteEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_WEB_PREVIEW_REPLACE_ON_PASTE, enabled).apply()
+  }
+
+  @JvmStatic
+  fun getWebPreviewRules(context: Context): List<WebPreviewRule> {
+    val raw = prefs(context).getString(KEY_WEB_PREVIEW_RULES, null) ?: return DEFAULT_WEB_PREVIEW_RULES
+    return try {
+      val array = org.json.JSONArray(raw)
+      val list = ArrayList<WebPreviewRule>(array.length())
+      for (i in 0 until array.length()) {
+        val obj = array.optJSONObject(i) ?: continue
+        val pattern = obj.optString("pattern", "")
+        val replacement = obj.optString("replacement", "")
+        if (pattern.isNotEmpty()) {
+          list.add(WebPreviewRule(pattern, replacement))
+        }
+      }
+      list
+    } catch (_: Throwable) {
+      DEFAULT_WEB_PREVIEW_RULES
+    }
+  }
+
+  @JvmStatic
+  fun setWebPreviewRules(context: Context, rules: List<WebPreviewRule>) {
+    val array = org.json.JSONArray()
+    for (rule in rules) {
+      val obj = org.json.JSONObject()
+      obj.put("pattern", rule.pattern)
+      obj.put("replacement", rule.replacement)
+      array.put(obj)
+    }
+    prefs(context).edit().putString(KEY_WEB_PREVIEW_RULES, array.toString()).apply()
+  }
+
+  @JvmStatic
+  fun resetWebPreviewRules(context: Context) {
+    prefs(context).edit().remove(KEY_WEB_PREVIEW_RULES).apply()
   }
 
   @JvmStatic

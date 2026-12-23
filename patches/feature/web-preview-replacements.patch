@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:01:51 +0400
+Subject: feature: web preview replacements and link tracking declutter
+
+---
+ .../challegram/component/chat/InputView.java        | 13 +++++++++++++
+ .../thunderdog/challegram/helper/LinkPreview.java   | 11 ++++++++---
+ .../challegram/ui/MessagesController.java           |  9 ++++++++-
+ 3 files changed, 29 insertions(+), 4 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/component/chat/InputView.java b/app/src/main/java/org/thunderdog/challegram/component/chat/InputView.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/component/chat/InputView.java
++++ b/app/src/main/java/org/thunderdog/challegram/component/chat/InputView.java
+@@ -1993,6 +1993,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
+       setFilters(new InputFilter[] {
+         new PreserveCustomEmojiFilter(),
+         new ExternalEmojiFilter(),
++        newLinkPasteFilter(),
+         new CodePointCountFilter(maxCodePointCount),
+         new EmojiFilter(this),
+         newStyleFilter(),
+@@ -2002,6 +2003,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
+       setFilters(new InputFilter[] {
+         new PreserveCustomEmojiFilter(),
+         new ExternalEmojiFilter(),
++        newLinkPasteFilter(),
+         new EmojiFilter(this),
+         newStyleFilter(),
+         new FinalNewLineFilter(this)
+@@ -2009,6 +2011,17 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
+     }
+   }
+ 
++  private InputFilter newLinkPasteFilter () {
++    return (source, start, end, dest, dstart, dend) -> {
++      if (isSettingText || source == null || end - start < 8) {
++        return null;
++      }
++      CharSequence inserted = (start == 0 && end == source.length()) ? source : source.subSequence(start, end);
++      CharSequence transformed = dev.mokogram.MokoLinkProcessor.transformOnPaste(getContext(), inserted);
++      return transformed != inserted ? transformed : null;
++    };
++  }
++
+   private InputFilter newStyleFilter () {
+     return new CharacterStyleFilter(true) {
+       @Override
+diff --git a/app/src/main/java/org/thunderdog/challegram/helper/LinkPreview.java b/app/src/main/java/org/thunderdog/challegram/helper/LinkPreview.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/helper/LinkPreview.java
++++ b/app/src/main/java/org/thunderdog/challegram/helper/LinkPreview.java
+@@ -23,8 +23,11 @@ import org.thunderdog.challegram.core.Lang;
+ import org.thunderdog.challegram.data.TD;
+ import org.thunderdog.challegram.telegram.Tdlib;
+ import org.thunderdog.challegram.tool.Strings;
++import org.thunderdog.challegram.unsorted.AppContext;
+ import org.thunderdog.challegram.util.RateLimiter;
+ 
++import dev.mokogram.MokoLinkProcessor;
++
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+@@ -38,6 +41,7 @@ import tgx.td.TdExt;
+ public class LinkPreview implements Destroyable {
+   public final Tdlib tdlib;
+   public final String url;
++  public final String previewUrl;
+ 
+   public TdApi.LinkPreview linkPreview;
+   public TdApi.Error error;
+@@ -63,6 +67,7 @@ public class LinkPreview implements Destroyable {
+   public LinkPreview (Tdlib tdlib, String url, @Nullable TdApi.Message existingMessage) {
+     this.tdlib = tdlib;
+     this.url = url;
++    this.previewUrl = MokoLinkProcessor.transformForWebPreview(AppContext.get(), url);
+     this.linkPreviewLoader.setDelayFirstExecution(true);
+     this.needLoadWebPagePreview = true;
+ 
+@@ -74,8 +79,8 @@ public class LinkPreview implements Destroyable {
+       if (existingText.linkPreview != null) {
+         TdApi.LinkPreviewOptions existingOptions = existingText.linkPreviewOptions;
+         boolean isCurrentWebPage =
+-          (existingText.linkPreviewOptions != null && !StringUtils.isEmpty(existingText.linkPreviewOptions.url) && FoundUrls.compareUrls(existingText.linkPreviewOptions.url, url)) ||
+-          (FoundUrls.compareUrls(existingText.linkPreview.url, url));
++          (existingText.linkPreviewOptions != null && !StringUtils.isEmpty(existingText.linkPreviewOptions.url) && (FoundUrls.compareUrls(existingText.linkPreviewOptions.url, url) || FoundUrls.compareUrls(existingText.linkPreviewOptions.url, previewUrl))) ||
++          (FoundUrls.compareUrls(existingText.linkPreview.url, url) || FoundUrls.compareUrls(existingText.linkPreview.url, previewUrl));
+         if (isCurrentWebPage) {
+           this.linkPreview = existingText.linkPreview;
+           updateMessageText(messageText, this.linkPreview);
+@@ -123,7 +128,7 @@ public class LinkPreview implements Destroyable {
+ 
+   private void loadLinkPreview () {
+     needLoadWebPagePreview = false;
+-    tdlib.send(new TdApi.GetLinkPreview(new TdApi.FormattedText(url, null), null), (webPage, error) -> {
++    tdlib.send(new TdApi.GetLinkPreview(new TdApi.FormattedText(previewUrl, null), null), (webPage, error) -> {
+       tdlib.ui().post(() -> {
+         if (webPage != null) {
+           this.linkPreview = webPage;
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java b/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
+@@ -7210,7 +7210,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
+           linkPreviewOptions.url = linkPreview.url;
+         }
+       }
+-      return copy ? Td.copyOf(linkPreviewOptions) : linkPreviewOptions;
++      if (!copy) {
++        return linkPreviewOptions;
++      }
++      TdApi.LinkPreviewOptions output = Td.copyOf(linkPreviewOptions);
++      if (linkPreview != null && !linkPreview.previewUrl.equals(linkPreview.url)) {
++        output.url = linkPreview.previewUrl;
++      }
++      return output;
+     }
+ 
+     public boolean takeOutputShowCaptionAboveMedia () {

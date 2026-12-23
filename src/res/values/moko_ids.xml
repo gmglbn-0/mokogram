@@ -3,9 +3,17 @@
     <item name="moko_controller_settings" type="id" />
     <item name="moko_controller_drawer_settings" type="id" />
     <item name="moko_controller_downloads" type="id" />
+    <item name="moko_controller_web_preview" type="id" />
 
     <item name="moko_btn_settings" type="id" />
     <item name="moko_btn_hide_phone" type="id" />
+    <item name="moko_btn_declutter_links" type="id" />
+    <item name="moko_btn_web_preview_replacements" type="id" />
+    <item name="moko_btn_web_preview_enable" type="id" />
+    <item name="moko_btn_web_preview_paste" type="id" />
+    <item name="moko_btn_web_preview_rule" type="id" />
+    <item name="moko_btn_web_preview_add" type="id" />
+    <item name="moko_btn_web_preview_reset" type="id" />
     <item name="moko_btn_square_avatars" type="id" />
     <item name="moko_btn_sticker_timestamps" type="id" />
     <item name="moko_btn_message_seconds" type="id" />
