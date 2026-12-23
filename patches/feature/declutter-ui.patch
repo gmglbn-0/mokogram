@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:07:52 +0400
+Subject: feature: hide suggested action banners in Settings when declutter is enabled
+
+---
+ .../challegram/ui/SettingsController.java          | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java b/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/SettingsController.java
+@@ -675,13 +675,15 @@ public class SettingsController extends ViewController<Void> implements
+ 
+     TdApi.SuggestedAction[] actions = tdlib.getSuggestedActions();
+     int addedActionItems = 0;
+-    for (TdApi.SuggestedAction action : actions) {
+-      if (!Tdlib.isSettingSuggestion(action)) {
+-        continue;
++    if (!dev.mokogram.MokoPrefs.isDeclutterUiEnabled(context)) {
++      for (TdApi.SuggestedAction action : actions) {
++        if (!Tdlib.isSettingSuggestion(action)) {
++          continue;
++        }
++        items.add(new ListItem(addedActionItems == 0 ? ListItem.TYPE_SHADOW_TOP : ListItem.TYPE_SEPARATOR));
++        items.add(newSuggestionItem(action));
++        addedActionItems++;
+       }
+-      items.add(new ListItem(addedActionItems == 0 ? ListItem.TYPE_SHADOW_TOP : ListItem.TYPE_SEPARATOR));
+-      items.add(newSuggestionItem(action));
+-      addedActionItems++;
+     }
+     if (addedActionItems > 0) {
+       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
