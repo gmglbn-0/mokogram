@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 16:30:59 +0400
+Subject: feature: use Mokogram icon for notifications
+
+---
+ .../challegram/telegram/TdlibNotificationStyle.java           | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationStyle.java b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationStyle.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationStyle.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationStyle.java
+@@ -1132,7 +1132,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
+     Iterable<TdlibNotification> notifications) {
+     return hasShownCall(helper, notifications) ?
+       R.drawable.baseline_call_missed_24_white :
+-      R.mipmap.app_notification;
++      R.drawable.moko_ic_notification_24;
+   }
+ 
+   private NotificationCompat.Builder buildCommonNotification (Context context, @NonNull TdlibNotificationHelper helper, int badgeCount, boolean allowPreview, @Nullable TdlibNotificationSettings settings, final List<TdlibNotification> notifications, final int category, boolean isRebuild) {
+@@ -1175,7 +1175,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
+     }
+ 
+     b.setAutoCancel(Config.NOTIFICATION_AUTO_CANCEL_SPECIFIC);
+-    b.setSmallIcon(allowPreview ? smallIcon(helper, notifications) : R.mipmap.app_notification);
++    b.setSmallIcon(allowPreview ? smallIcon(helper, notifications) : R.drawable.moko_ic_notification_24);
+     b.setWhen(timeMs);
+     if (!Device.FLYME) {
+       b.setNumber(badgeCount);
