@@ -73,7 +73,7 @@ jobs:
       - name: Setup patched Telegram X worktree
         run: pnpm run setup -- --ci --worktree "$WORKTREE"
 
-      - name: Install Android NDK, CMake & Rust matching version.properties
+      - name: Install Android SDK, NDK, CMake & Rust matching version.properties
         run: |
           set -euo pipefail
           get_prop() { grep "^$1=" "$WORKTREE/version.properties" | cut -d= -f2-; }
@@ -83,9 +83,18 @@ jobs:
             NDK_VERSION=$(get_prop version.ndk_primary)
           fi
           CMAKE_VERSION=$(get_prop version.cmake)
+          BUILD_TOOLS=$(get_prop version.build_tools)
+          SDK_PACKAGE=$(get_prop version.sdk_package)
           RUST_VERSION=$(get_prop version.rust)
 
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKMANAGER" --channel=3 --licenses >/dev/null || true
+          set -o pipefail
+
+          "$SDKMANAGER" --channel=3 --install \
+            "platforms;$SDK_PACKAGE" \
+            "build-tools;$BUILD_TOOLS" \
             "ndk;$NDK_VERSION" \
             "cmake;$CMAKE_VERSION"
 
