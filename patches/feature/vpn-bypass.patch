@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:28:40 +0400
+Subject: feature: auto-bypass proxy while system VPN is active
+
+---
+ app/src/main/java/org/thunderdog/challegram/BaseApplication.kt | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt b/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt
++++ b/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt
+@@ -61,6 +61,7 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
+     )
+ 
+     AppContext.init(applicationContext)
++    dev.mokogram.MokoVpnBypass.init(applicationContext)
+ 
+     if (!BuildConfig.EXPERIMENTAL) {
+       val deviceTokenRetriever = DeviceTokenRetrieverInstance.get()
