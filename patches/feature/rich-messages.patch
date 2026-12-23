@@ -1,0 +1,438 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:28:38 +0400
+Subject: feature: render rich messages / articles
+
+---
+ .../challegram/data/ContentPreview.java       |   5 +-
+ .../thunderdog/challegram/data/PageBlock.java |  60 +++++++-
+ .../thunderdog/challegram/data/TGMessage.java |   4 +-
+ .../challegram/data/TGMessageRichMessage.java | 140 ++++++++++++++++++
+ .../challegram/ui/InstantViewController.java  | 111 ++++++++++----
+ 5 files changed, 288 insertions(+), 32 deletions(-)
+ create mode 100644 app/src/main/java/org/thunderdog/challegram/data/TGMessageRichMessage.java
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/ContentPreview.java b/app/src/main/java/org/thunderdog/challegram/data/ContentPreview.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/ContentPreview.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/ContentPreview.java
+@@ -298,7 +298,10 @@ public class ContentPreview {
+       }
+       case TdApi.MessageRichMessage.CONSTRUCTOR: {
+         TdApi.MessageRichMessage richMessage = (TdApi.MessageRichMessage) message.content;
+-        // TODO rich message text representation
++        String summary = dev.mokogram.MokoRichMessage.extractPlainSummary(richMessage.message, 120);
++        if (!StringUtils.isEmpty(summary)) {
++          alternativeText = summary;
++        }
+         break;
+       }
+       case TdApi.MessageAnimatedEmoji.CONSTRUCTOR: {
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/PageBlock.java b/app/src/main/java/org/thunderdog/challegram/data/PageBlock.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/PageBlock.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/PageBlock.java
+@@ -817,8 +817,66 @@ public abstract class PageBlock {
+         break;
+       }
+ 
++      case TdApi.PageBlockSectionHeading.CONSTRUCTOR: {
++        TdApi.PageBlockSectionHeading heading = (TdApi.PageBlockSectionHeading) block;
++        TdApi.PageBlock mapped = heading.size <= 2
++          ? new TdApi.PageBlockHeader(heading.text)
++          : new TdApi.PageBlockSubheader(heading.text);
++        parse(parent, out, context, mapped, openParameters);
++        break;
++      }
++      case TdApi.PageBlockExpandableBlockQuote.CONSTRUCTOR: {
++        TdApi.PageBlockExpandableBlockQuote quoteRaw = (TdApi.PageBlockExpandableBlockQuote) block;
++        parse(parent, out, context, new TdApi.PageBlockBlockQuote(quoteRaw.blocks, quoteRaw.credit), openParameters);
++        break;
++      }
++      case TdApi.PageBlockThinking.CONSTRUCTOR: {
++        TdApi.PageBlockThinking thinkingRaw = (TdApi.PageBlockThinking) block;
++        if (thinkingRaw.text != null) {
++          TdApi.PageBlockParagraph p = new TdApi.PageBlockParagraph(thinkingRaw.text);
++          parse(parent, out, context, new TdApi.PageBlockBlockQuote(new TdApi.PageBlock[] {p}, null), openParameters);
++        }
++        break;
++      }
++      case TdApi.PageBlockMathematicalExpression.CONSTRUCTOR: {
++        TdApi.PageBlockMathematicalExpression mathRaw = (TdApi.PageBlockMathematicalExpression) block;
++        if (mathRaw.expression != null) {
++          parse(parent, out, context, new TdApi.PageBlockPreformatted(new TdApi.RichTextPlain(mathRaw.expression), "tex"), openParameters);
++        }
++        break;
++      }
++      case TdApi.PageBlockDocument.CONSTRUCTOR: {
++        TdApi.PageBlockDocument docRaw = (TdApi.PageBlockDocument) block;
++        if (docRaw.document != null && docRaw.document.fileName != null) {
++          TdApi.PageBlockParagraph label = new TdApi.PageBlockParagraph(
++            new TdApi.RichTextFixed(new TdApi.RichTextPlain("📎 " + docRaw.document.fileName))
++          );
++          parse(parent, out, context, label, openParameters);
++        }
++        context.processCaption(parent, docRaw, docRaw.caption, openParameters, out);
++        break;
++      }
++      case TdApi.PageBlockButtonRow.CONSTRUCTOR: {
++        TdApi.PageBlockButtonRow rowRaw = (TdApi.PageBlockButtonRow) block;
++        if (rowRaw.buttons != null && rowRaw.buttons.length > 0) {
++          TdApi.RichText[] parts = new TdApi.RichText[rowRaw.buttons.length * 2 - 1];
++          for (int i = 0; i < rowRaw.buttons.length; i++) {
++            parts[i * 2] = new TdApi.RichTextButton(rowRaw.buttons[i]);
++            if (i > 0) {
++              parts[i * 2 - 1] = new TdApi.RichTextPlain("   ");
++            }
++          }
++          parse(parent, out, context, new TdApi.PageBlockParagraph(new TdApi.RichTexts(parts)), openParameters);
++        }
++        break;
++      }
++      case TdApi.PageBlockUnsupported.CONSTRUCTOR: {
++        break;
++      }
++
+       default: {
+-        throw new UnsupportedOperationException(block.toString());
++        // Ignore unknown/future PageBlock types gracefully instead of failing the entire article
++        break;
+       }
+     }
+   }
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+@@ -8853,8 +8853,10 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+         case TdApi.MessageGiveaway.CONSTRUCTOR: {
+           return new TGMessageGiveaway(context, msg, (TdApi.MessageGiveaway) content);
+         }
++        case TdApi.MessageRichMessage.CONSTRUCTOR: {
++          return new TGMessageRichMessage(context, msg, (TdApi.MessageRichMessage) content);
++        }
+         // unsupported
+-        case TdApi.MessageRichMessage.CONSTRUCTOR:
+         case TdApi.MessageInvoice.CONSTRUCTOR:
+         case TdApi.MessagePassportDataSent.CONSTRUCTOR:
+         case TdApi.MessageStory.CONSTRUCTOR:
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessageRichMessage.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessageRichMessage.java
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessageRichMessage.java
+@@ -0,0 +1,140 @@
++/*
++ * This file is a part of Mokogram (Telegram X fork)
++ * Licensed under GPLv3.
++ */
++package org.thunderdog.challegram.data;
++
++import android.graphics.Canvas;
++import android.view.MotionEvent;
++import android.view.View;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import org.drinkless.tdlib.TdApi;
++import org.thunderdog.challegram.R;
++import org.thunderdog.challegram.component.chat.MessageView;
++import org.thunderdog.challegram.component.chat.MessagesManager;
++import org.thunderdog.challegram.core.Lang;
++import org.thunderdog.challegram.loader.Receiver;
++import org.thunderdog.challegram.tool.Screen;
++import org.thunderdog.challegram.tool.UI;
++import org.thunderdog.challegram.ui.InstantViewController;
++
++import dev.mokogram.MokoRichMessage;
++import me.vkryl.core.StringUtils;
++
++public class TGMessageRichMessage extends TGMessageText implements TGInlineKeyboard.ClickListener {
++  private final TdApi.MessageRichMessage richContent;
++  private TGInlineKeyboard rippleButton;
++  private int rippleButtonY;
++
++  public TGMessageRichMessage (MessagesManager context, TdApi.Message msg, @NonNull TdApi.MessageRichMessage content) {
++    super(context, msg, MokoRichMessage.buildPreviewFormattedText(content.message));
++    this.richContent = content;
++  }
++
++  @Override
++  protected void buildContent (int maxWidth) {
++    super.buildContent(maxWidth);
++    if (rippleButton == null) {
++      rippleButton = new TGInlineKeyboard(this, false);
++      rippleButton.setViewProvider(currentViews);
++    }
++    rippleButtonY = super.getContentHeight() + Screen.dp(8f);
++    rippleButton.setCustom(
++      R.drawable.deproko_baseline_instantview_24,
++      Lang.getString(R.string.moko_rich_message_open),
++      maxWidth,
++      true,
++      this
++    );
++  }
++
++  @Override
++  protected void drawContent (MessageView view, Canvas c, int startX, int startY, int maxWidth, @Nullable Receiver preview, @Nullable Receiver receiver) {
++    super.drawContent(view, c, startX, startY, maxWidth, preview, receiver);
++    if (rippleButton != null) {
++      rippleButton.draw(view, c, startX, startY + rippleButtonY);
++    }
++  }
++
++  @Override
++  protected int getContentHeight () {
++    int baseHeight = super.getContentHeight();
++    if (rippleButton != null) {
++      return baseHeight + Screen.dp(8f) + TGInlineKeyboard.getButtonHeight();
++    }
++    return baseHeight;
++  }
++
++  @Override
++  protected int getContentWidth () {
++    int width = super.getContentWidth();
++    if (rippleButton != null) {
++      width = Math.max(width, rippleButton.getWidth());
++    }
++    return width;
++  }
++
++  @Override
++  protected int getBottomLineContentWidth () {
++    if (rippleButton != null) {
++      return BOTTOM_LINE_EXPAND_HEIGHT;
++    }
++    return super.getBottomLineContentWidth();
++  }
++
++  @Override
++  public boolean onTouchEvent (MessageView view, MotionEvent e) {
++    if (rippleButton != null && rippleButton.onTouchEvent(view, e)) {
++      return true;
++    }
++    return super.onTouchEvent(view, e);
++  }
++
++  @Override
++  public boolean performLongPress (View view, float x, float y) {
++    boolean buttonHandled = rippleButton != null && rippleButton.performLongPress(view);
++    return buttonHandled || super.performLongPress(view, x, y);
++  }
++
++  @Override
++  public void onClick (View view, TGInlineKeyboard keyboard, TGInlineKeyboard.Button button) {
++    TdApi.RichMessage richMessage = richContent.message;
++    String title = tdlib.chatTitle(msg.chatId);
++    if (StringUtils.isEmpty(title)) {
++      title = Lang.getString(R.string.moko_rich_message_article);
++    }
++    final String finalTitle = title;
++    if (richMessage != null && richMessage.blocks != null && richMessage.blocks.length > 0) {
++      openArticle(richMessage, finalTitle);
++    } else {
++      button.makeActive();
++      button.showProgressDelayed();
++      tdlib.send(new TdApi.GetFullRichMessage(msg.chatId, msg.id), (fullRich, error) -> tdlib.ui().post(() -> {
++        button.makeInactive();
++        if (error != null) {
++          UI.showError(error);
++        } else if (fullRich != null && !isDestroyed()) {
++          openArticle(fullRich, finalTitle);
++        }
++      }));
++    }
++  }
++
++  private void openArticle (@NonNull TdApi.RichMessage richMessage, @NonNull String title) {
++    try {
++      InstantViewController controller = new InstantViewController(controller().context(), tdlib);
++      controller.setArguments(new InstantViewController.Args(msg, richMessage, title));
++      controller.show();
++    } catch (Throwable t) {
++      UI.showToast(R.string.InstantViewError, android.widget.Toast.LENGTH_SHORT);
++    }
++  }
++
++  @Override
++  public boolean onLongClick (View view, TGInlineKeyboard keyboard, TGInlineKeyboard.Button button) {
++    return false;
++  }
++}
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/InstantViewController.java b/app/src/main/java/org/thunderdog/challegram/ui/InstantViewController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/InstantViewController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/InstantViewController.java
+@@ -69,6 +69,7 @@ import org.thunderdog.challegram.widget.PageBlockWrapView;
+ import java.util.ArrayList;
+ import java.util.List;
+ 
++import dev.mokogram.MokoRichMessage;
+ import me.vkryl.android.widget.FrameLayoutFix;
+ import me.vkryl.core.ColorUtils;
+ import me.vkryl.core.StringUtils;
+@@ -76,14 +77,30 @@ import tgx.td.Td;
+ 
+ public class InstantViewController extends ViewController<InstantViewController.Args> implements Menu, TGLegacyManager.EmojiLoadListener, Text.ClickCallback, View.OnClickListener, View.OnLongClickListener, TGPlayerController.PlayListBuilder {
+   public static class Args {
+-    public final TdApi.LinkPreview linkPreview;
++    public final @Nullable TdApi.LinkPreview linkPreview;
+     public TdApi.WebPageInstantView instantView;
+     public String anchorLink;
++    public final @Nullable TdApi.Message richMessageObj;
++    public final @Nullable String richTitle;
+ 
+     public Args (TdApi.LinkPreview linkPreview, TdApi.WebPageInstantView instantView, String anchorLink) {
+       this.linkPreview = linkPreview;
+       this.instantView = instantView;
+       this.anchorLink = anchorLink;
++      this.richMessageObj = null;
++      this.richTitle = null;
++    }
++
++    public Args (@NonNull TdApi.Message richMessageObj, @NonNull TdApi.RichMessage richMessage, @Nullable String title) {
++      this.linkPreview = null;
++      this.instantView = MokoRichMessage.wrapAsInstantView(richMessage);
++      this.anchorLink = null;
++      this.richMessageObj = richMessageObj;
++      this.richTitle = title;
++    }
++
++    public boolean isRichMessage () {
++      return richMessageObj != null;
+     }
+   }
+ 
+@@ -140,28 +157,37 @@ public class InstantViewController extends ViewController<InstantViewController.
+   @Override
+   public void onMenuItemPressed (int id, View view) {
+     if (id == R.id.menu_btn_forward) {
+-      String link = getArgumentsStrict().linkPreview.url;
++      Args args = getArgumentsStrict();
+       ShareController c = new ShareController(context, tdlib);
+-      ShareController.Args args = new ShareController.Args(link);
+-      args.setCustomCopyLinkAction(R.string.OpenInExternalApp, () -> UI.openUrl(getArgumentsStrict().linkPreview.url));
+-      if (Strings.isValidLink(link)) {
+-        args.setExport(link);
++      if (args.isRichMessage()) {
++        c.setArguments(new ShareController.Args(args.richMessageObj));
++      } else {
++        String link = args.linkPreview.url;
++        ShareController.Args shareArgs = new ShareController.Args(link);
++        shareArgs.setCustomCopyLinkAction(R.string.OpenInExternalApp, () -> UI.openUrl(args.linkPreview.url));
++        if (Strings.isValidLink(link)) {
++          shareArgs.setExport(link);
++        }
++        c.setArguments(shareArgs);
+       }
+-      c.setArguments(args);
+       c.show();
+     }
+   }
+ 
+   @Override
+   public CharSequence getName () {
+-    return getArgumentsStrict().linkPreview.siteName;
++    Args args = getArgumentsStrict();
++    if (args.isRichMessage()) {
++      return !StringUtils.isEmpty(args.richTitle) ? args.richTitle : Lang.getString(R.string.moko_rich_message_article);
++    }
++    return args.linkPreview.siteName;
+   }
+ 
+   @Override
+   public boolean onUrlClick (View view, String url, boolean promptUser, @NonNull TdlibUi.UrlOpenParameters openParameters) {
+     String instantViewUrl = getUrl();
+     boolean needFallback = false;
+-    Uri fromUri = Strings.wrapHttps(instantViewUrl);
++    Uri fromUri = !StringUtils.isEmpty(instantViewUrl) ? Strings.wrapHttps(instantViewUrl) : null;
+     if (fromUri != null && tdlib.isKnownHost(fromUri.getHost(), false)) {
+       List<String> segments = fromUri.getPathSegments();
+       if (segments != null && segments.size() == 1 && segments.get(0).equals("iv")) {
+@@ -490,36 +516,63 @@ public class InstantViewController extends ViewController<InstantViewController.
+     // recyclerView.setItemAnimator(new CustomItemAnimator(Anim.DECELERATE_INTERPOLATOR, 180l));
+ 
+     if (!isReplace) {
+-      tdlib.send(new TdApi.GetWebPageInstantView(getUrl(), false), (webPageInstantView, error) -> {
+-        if (error != null) {
+-          UI.showError(error);
+-        } else {
+-          runOnUiThreadOptional(() -> {
+-            if (!TD.hasInstantView(instantView.version)) {
+-              UI.showToast(R.string.InstantViewUnsupported, Toast.LENGTH_SHORT);
+-              UI.openUrl(getUrl());
+-            } else {
+-              List<PageBlock> pageBlocks;
+-              try {
+-                pageBlocks = parsePageBlocks(instantView);
+-              } catch (PageBlock.UnsupportedPageBlockException ignored) {
+-                return;
+-              }
+-              getArgumentsStrict().instantView = instantView;
+-              buildCells(pageBlocks, true);
++      if (args.isRichMessage()) {
++        if (!instantView.isFull) {
++          tdlib.send(new TdApi.GetFullRichMessage(args.richMessageObj.chatId, args.richMessageObj.id), (fullRich, error) -> {
++            if (error != null) {
++              UI.showError(error);
++            } else if (fullRich != null) {
++              runOnUiThreadOptional(() -> {
++                TdApi.WebPageInstantView wrapped = MokoRichMessage.wrapAsInstantView(fullRich);
++                List<PageBlock> pageBlocks;
++                try {
++                  pageBlocks = parsePageBlocks(wrapped);
++                } catch (PageBlock.UnsupportedPageBlockException ignored) {
++                  return;
++                }
++                getArgumentsStrict().instantView = wrapped;
++                buildCells(pageBlocks, true);
++              });
+             }
+           });
+         }
+-      });
++      } else {
++        tdlib.send(new TdApi.GetWebPageInstantView(getUrl(), false), (webPageInstantView, error) -> {
++          if (error != null) {
++            UI.showError(error);
++          } else {
++            runOnUiThreadOptional(() -> {
++              if (!TD.hasInstantView(instantView.version)) {
++                UI.showToast(R.string.InstantViewUnsupported, Toast.LENGTH_SHORT);
++                UI.openUrl(getUrl());
++              } else {
++                List<PageBlock> pageBlocks;
++                try {
++                  pageBlocks = parsePageBlocks(instantView);
++                } catch (PageBlock.UnsupportedPageBlockException ignored) {
++                  return;
++                }
++                getArgumentsStrict().instantView = instantView;
++                buildCells(pageBlocks, true);
++              }
++            });
++          }
++        });
++      }
+     }
+   }
+ 
+   public String getUrl () {
+-    return getArgumentsStrict().linkPreview.url;
++    Args args = getArgumentsStrict();
++    return args.isRichMessage() ? "" : args.linkPreview.url;
+   }
+ 
+   public String getDisplayUrl () {
+-    return getArgumentsStrict().linkPreview.displayUrl;
++    Args args = getArgumentsStrict();
++    if (args.isRichMessage()) {
++      return !StringUtils.isEmpty(args.richTitle) ? args.richTitle : Lang.getString(R.string.moko_rich_message_article);
++    }
++    return args.linkPreview.displayUrl;
+   }
+ 
+   @Nullable

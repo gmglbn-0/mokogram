@@ -61,4 +61,7 @@
     <string name="moko_profile_music_unknown_artist">Unknown artist</string>
     <string name="moko_profile_music_track_one">%d track</string>
     <string name="moko_profile_music_track_other">%d tracks</string>
+
+    <string name="moko_rich_message_open">Read Full Article</string>
+    <string name="moko_rich_message_article">Article</string>
 </resources>
