@@ -4,6 +4,7 @@
     <string name="moko_section_privacy">Privacy</string>
     <string name="moko_section_appearance">Appearance</string>
     <string name="moko_section_chat_media">Chat &amp; Media</string>
+    <string name="moko_section_notifications">Notifications</string>
     <string name="moko_section_network">Network</string>
     <string name="moko_section_about">About</string>
 
@@ -43,6 +44,8 @@
     <string name="moko_pref_vpn_bypass_note">Automatically disables Telegram proxy while a system VPN is active and restores it when disconnected.</string>
     <string name="moko_pref_background_connection">Keep background connection alive</string>
     <string name="moko_pref_background_connection_note">Keeps TDLib connected in the background when push notifications are unavailable or delayed.</string>
+    <string name="moko_pref_disable_silent_pin_notifications">Disable silent pin notifications</string>
+    <string name="moko_pref_disable_silent_pin_notifications_note">Suppresses notifications for messages pinned silently (without notifying all members).</string>
     <string name="moko_pref_drawer_settings">Customize navigation drawer</string>
     <string name="moko_pref_phase_note">Changes apply immediately to new views, uploads, and message menus.</string>
 

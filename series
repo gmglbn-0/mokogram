@@ -21,3 +21,4 @@ feature/profile-personal-channel-manage.patch
 feature/notification-icon.patch
 feature/predictive-back.patch
 feature/web-preview-replacements.patch
+feature/disable-silent-pin-notifications.patch

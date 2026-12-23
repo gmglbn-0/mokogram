@@ -79,6 +79,9 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_btn_background_connection -> {
             view.toggler.setRadioEnabled(MokoPrefs.isBackgroundConnectionEnabled(context), isUpdate)
           }
+          R.id.moko_btn_disable_silent_pin_notifications -> {
+            view.toggler.setRadioEnabled(MokoPrefs.isDisableSilentPinNotificationsEnabled(context), isUpdate)
+          }
           R.id.moko_btn_about -> {
             view.setData(MokoConfig.APP_ID)
           }
@@ -127,6 +130,12 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_downloads, 0, R.string.moko_downloads_title),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
       ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_phase_note),
+
+      ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_notifications),
+      ListItem(ListItem.TYPE_SHADOW_TOP),
+      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_disable_silent_pin_notifications, 0, R.string.moko_pref_disable_silent_pin_notifications),
+      ListItem(ListItem.TYPE_SHADOW_BOTTOM),
+      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_disable_silent_pin_notifications_note),
 
       ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_network),
       ListItem(ListItem.TYPE_SHADOW_TOP),
@@ -227,6 +236,9 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       R.id.moko_btn_background_connection -> {
         MokoPrefs.setBackgroundConnectionEnabled(context, adapter.toggleView(v))
       }
+      R.id.moko_btn_disable_silent_pin_notifications -> {
+        MokoPrefs.setDisableSilentPinNotificationsEnabled(context, adapter.toggleView(v))
+      }
       R.id.moko_btn_reset -> {
         MokoPrefs.resetAll(context)
         adapter.updateValuedSettingById(R.id.moko_btn_declutter_links)
@@ -242,6 +254,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
         adapter.updateValuedSettingById(R.id.moko_btn_message_details)
         adapter.updateValuedSettingById(R.id.moko_btn_vpn_bypass)
         adapter.updateValuedSettingById(R.id.moko_btn_background_connection)
+        adapter.updateValuedSettingById(R.id.moko_btn_disable_silent_pin_notifications)
         UI.showToast(R.string.moko_reset_prefs_done, 0)
       }
     }

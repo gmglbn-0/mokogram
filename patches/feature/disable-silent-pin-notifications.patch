@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:34:57 +0400
+Subject: feature: option to disable silent pinned message notifications
+
+---
+ .../telegram/TdlibNotificationGroup.java      | 31 +++++++++++++++----
+ 1 file changed, 25 insertions(+), 6 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationGroup.java b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationGroup.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationGroup.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibNotificationGroup.java
+@@ -53,11 +53,17 @@ public class TdlibNotificationGroup implements Iterable<TdlibNotification> {
+     this.id = group.id;
+     this.type = group.type;
+     this.chatId = group.chatId;
+-    this.totalCount = group.totalCount;
+     this.notifications = new ArrayList<>(group.notifications.length);
++    int ignoredCount = 0;
+     for (TdApi.Notification notification : group.notifications) {
++      if (dev.mokogram.MokoNotifications.shouldIgnore(notification)) {
++        tdlib.client().send(new TdApi.RemoveNotification(this.id, notification.id), tdlib.silentHandler());
++        ignoredCount++;
++        continue;
++      }
+       this.notifications.add(new TdlibNotification(tdlib, notification, this));
+     }
++    this.totalCount = Math.max(this.notifications.size(), group.totalCount - ignoredCount);
+     Collections.sort(this.notifications);
+     restoreData();
+   }
+@@ -67,14 +73,20 @@ public class TdlibNotificationGroup implements Iterable<TdlibNotification> {
+     this.id = update.notificationGroupId;
+     this.type = update.type;
+     this.chatId = update.chatId;
+-    this.totalCount = update.totalCount;
+     int notificationCount = update.addedNotifications != null ? update.addedNotifications.length : 0;
+     this.notifications = new ArrayList<>(notificationCount);
++    int ignoredCount = 0;
+     if (notificationCount > 0) {
+       for (TdApi.Notification notification : update.addedNotifications) {
++        if (dev.mokogram.MokoNotifications.shouldIgnore(notification)) {
++          tdlib.client().send(new TdApi.RemoveNotification(this.id, notification.id), tdlib.silentHandler());
++          ignoredCount++;
++          continue;
++        }
+         this.notifications.add(new TdlibNotification(tdlib, notification, this));
+       }
+     }
++    this.totalCount = Math.max(this.notifications.size(), update.totalCount - ignoredCount);
+     Collections.sort(this.notifications);
+     restoreData();
+   }
+@@ -276,10 +288,7 @@ public class TdlibNotificationGroup implements Iterable<TdlibNotification> {
+ 
+   public int updateGroup (TdApi.UpdateNotificationGroup update, @Nullable List<TdlibNotification> addedNotifications, List<TdlibNotification> removedNotifications) {
+     int changeCount = 0;
+-    if (this.totalCount != update.totalCount) {
+-      this.totalCount = update.totalCount;
+-      changeCount++;
+-    }
++    int ignoredCount = 0;
+     if (update.removedNotificationIds != null && update.removedNotificationIds.length > 0) {
+       for (int i = update.removedNotificationIds.length - 1; i >= 0; i--) {
+         TdlibNotification removedNotification = removeNotification(update.removedNotificationIds[i]);
+@@ -294,6 +303,11 @@ public class TdlibNotificationGroup implements Iterable<TdlibNotification> {
+       boolean needHideReplacements = isHidden();
+       this.notifications.ensureCapacity(this.notifications.size() + update.addedNotifications.length);
+       for (TdApi.Notification notification : update.addedNotifications) {
++        if (dev.mokogram.MokoNotifications.shouldIgnore(notification)) {
++          tdlib.client().send(new TdApi.RemoveNotification(this.id, notification.id), tdlib.silentHandler());
++          ignoredCount++;
++          continue;
++        }
+         TdlibNotification addedNotification = new TdlibNotification(tdlib, notification, this);
+         this.notifications.add(addedNotification);
+         if (addedNotifications != null)
+@@ -339,6 +353,11 @@ public class TdlibNotificationGroup implements Iterable<TdlibNotification> {
+       }
+       Collections.sort(this.notifications);
+     }
++    int effectiveTotalCount = Math.max(this.notifications.size(), update.totalCount - ignoredCount);
++    if (this.totalCount != effectiveTotalCount) {
++      this.totalCount = effectiveTotalCount;
++      changeCount++;
++    }
+     return changeCount;
+   }
+ 

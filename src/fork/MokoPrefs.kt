@@ -27,6 +27,7 @@ object MokoPrefs {
   private const val KEY_WEB_PREVIEW_REPLACEMENTS = "web_preview_replacements"
   private const val KEY_WEB_PREVIEW_REPLACE_ON_PASTE = "web_preview_replace_on_paste"
   private const val KEY_WEB_PREVIEW_RULES = "web_preview_rules"
+  private const val KEY_DISABLE_SILENT_PIN_NOTIFICATIONS = "disable_silent_pin_notifications"
 
   data class WebPreviewRule(val pattern: String, val replacement: String)
 
@@ -260,6 +261,15 @@ object MokoPrefs {
   @JvmStatic
   fun resetWebPreviewRules(context: Context) {
     prefs(context).edit().remove(KEY_WEB_PREVIEW_RULES).apply()
+  }
+
+  @JvmStatic
+  fun isDisableSilentPinNotificationsEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_DISABLE_SILENT_PIN_NOTIFICATIONS, false)
+
+  @JvmStatic
+  fun setDisableSilentPinNotificationsEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_DISABLE_SILENT_PIN_NOTIFICATIONS, enabled).apply()
   }
 
   @JvmStatic
