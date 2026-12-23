@@ -215,7 +215,7 @@ object MokoMonetThemes {
   private class MonetDarkTheme : ThemeInherited(MONET_DARK, ThemeId.NIGHT_BLUE) {
     override fun getProperty(propertyId: Int): Float = when (propertyId) {
       PropertyId.DARK -> 1f
-      PropertyId.WALLPAPER_USAGE_ID -> 0f
+      PropertyId.WALLPAPER_USAGE_ID -> 1f
       else -> super.getProperty(propertyId)
     }
 
@@ -334,7 +334,7 @@ object MokoMonetThemes {
   private class MonetAmoledTheme : ThemeInherited(MONET_AMOLED, ThemeId.NIGHT_BLACK) {
     override fun getProperty(propertyId: Int): Float = when (propertyId) {
       PropertyId.DARK -> 1f
-      PropertyId.WALLPAPER_USAGE_ID -> 0f
+      PropertyId.WALLPAPER_USAGE_ID -> 1f
       else -> super.getProperty(propertyId)
     }
 
