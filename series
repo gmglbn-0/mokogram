@@ -3,3 +3,4 @@ hooks/settings-entry.patch
 feature/message-details.patch
 feature/square-avatars.patch
 feature/sticker-timestamps.patch
+feature/high-res-photos.patch

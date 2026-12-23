@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:07:44 +0400
+Subject: feature: support high-resolution photo uploads (2560px)
+
+---
+ .../challegram/filegen/TdlibFileGenerationManager.java          | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/filegen/TdlibFileGenerationManager.java b/app/src/main/java/org/thunderdog/challegram/filegen/TdlibFileGenerationManager.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/filegen/TdlibFileGenerationManager.java
++++ b/app/src/main/java/org/thunderdog/challegram/filegen/TdlibFileGenerationManager.java
+@@ -1216,7 +1216,7 @@ public final class TdlibFileGenerationManager {
+     final boolean applyLessCompression = U.isScreenshotFolder(originalPath);
+     boolean isTransparent = info.getAllowTransparency() || (!applyLessCompression && isTransparent(originalPath, uri));
+ 
+-    final int maxSize = info.getResolutionLimit() != 0 ? info.getResolutionLimit() : PhotoGenerationInfo.SIZE_LIMIT;
++    final int maxSize = info.getResolutionLimit() != 0 ? info.getResolutionLimit() : (dev.mokogram.MokoPrefs.isHighResPhotosEnabled(AppContext.get()) ? 2560 : PhotoGenerationInfo.SIZE_LIMIT);
+     final boolean saveToGallery = Settings.instance().needSaveEditedMediaToGallery() && info.isEdited();
+ 
+     Bitmap bitmap = null;
