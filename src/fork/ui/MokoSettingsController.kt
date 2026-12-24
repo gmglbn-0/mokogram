@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import dev.mokogram.MokoConfig
 import dev.mokogram.MokoPrefs
+import dev.mokogram.round.MokoRoundConfig
 import org.thunderdog.challegram.R
 import org.thunderdog.challegram.component.base.SettingView
 import org.thunderdog.challegram.core.Lang
@@ -57,6 +58,15 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           }
           R.id.moko_btn_high_res_photos -> {
             view.toggler.setRadioEnabled(MokoPrefs.isHighResPhotosEnabled(context), isUpdate)
+          }
+          R.id.moko_btn_round_videos -> {
+            val enabled = MokoRoundConfig.shouldUseProRecorder(context)
+            val label = if (enabled) {
+              "${MokoRoundConfig.getResolution(context)}p · ${MokoRoundConfig.getTargetFps(context)} FPS"
+            } else {
+              Lang.getString(R.string.moko_state_off)
+            }
+            view.setData(label)
           }
           R.id.moko_btn_sticker_timestamps -> {
             view.toggler.setRadioEnabled(MokoPrefs.isHideStickerTimestampsEnabled(context), isUpdate)
@@ -115,6 +125,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_SHADOW_TOP),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_high_res_photos, 0, R.string.moko_pref_high_res_photos),
       ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_round_videos, 0, R.string.moko_pref_round_videos),
+      ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_sticker_timestamps, 0, R.string.moko_pref_sticker_timestamps),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_message_seconds, 0, R.string.moko_pref_message_seconds),
@@ -163,6 +175,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
     super.onFocus()
     if (::adapter.isInitialized) {
       adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
+      adapter.updateValuedSettingById(R.id.moko_btn_round_videos)
     }
   }
 
@@ -206,6 +219,9 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       R.id.moko_btn_high_res_photos -> {
         MokoPrefs.setHighResPhotosEnabled(context, adapter.toggleView(v))
       }
+      R.id.moko_btn_round_videos -> {
+        navigateTo(MokoRoundSettingsController(context, tdlib))
+      }
       R.id.moko_btn_sticker_timestamps -> {
         MokoPrefs.setHideStickerTimestampsEnabled(context, adapter.toggleView(v))
       }
@@ -247,6 +263,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
         adapter.updateValuedSettingById(R.id.moko_btn_declutter_ui)
         adapter.updateValuedSettingById(R.id.moko_btn_predictive_back)
         adapter.updateValuedSettingById(R.id.moko_btn_high_res_photos)
+        adapter.updateValuedSettingById(R.id.moko_btn_round_videos)
         adapter.updateValuedSettingById(R.id.moko_btn_sticker_timestamps)
         adapter.updateValuedSettingById(R.id.moko_btn_message_seconds)
         adapter.updateValuedSettingById(R.id.moko_btn_service_message_time)

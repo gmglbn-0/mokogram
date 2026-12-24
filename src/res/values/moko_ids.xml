@@ -4,6 +4,7 @@
     <item name="moko_controller_drawer_settings" type="id" />
     <item name="moko_controller_downloads" type="id" />
     <item name="moko_controller_web_preview" type="id" />
+    <item name="moko_controller_round_videos" type="id" />
 
     <item name="moko_btn_settings" type="id" />
     <item name="moko_btn_hide_phone" type="id" />
@@ -50,4 +51,14 @@
     <item name="moko_opt_channel_change" type="id" />
     <item name="moko_opt_channel_remove" type="id" />
     <item name="moko_btn_profile_music" type="id" />
+
+    <item name="moko_btn_round_videos" type="id" />
+    <item name="moko_btn_round_enable" type="id" />
+    <item name="moko_btn_round_resolution" type="id" />
+    <item name="moko_btn_round_fps" type="id" />
+    <item name="moko_btn_round_stabilization" type="id" />
+    <item name="moko_btn_round_audio_hq" type="id" />
+    <item name="moko_btn_round_mirror_front" type="id" />
+    <item name="moko_btn_round_double_tap_flip" type="id" />
+    <item name="moko_btn_round_supersample_on_send" type="id" />
 </resources>

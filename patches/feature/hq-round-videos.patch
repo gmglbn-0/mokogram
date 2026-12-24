@@ -1,0 +1,347 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:36:33 +0400
+Subject: feature: opt-in Camera2 60 FPS Pro Round Videos recorder
+
+---
+ .../player/RecordAudioVideoController.java    | 173 ++++++++++++++----
+ .../ui/SettingsThemeController.java           |   9 +-
+ 2 files changed, 146 insertions(+), 36 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/player/RecordAudioVideoController.java b/app/src/main/java/org/thunderdog/challegram/player/RecordAudioVideoController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/player/RecordAudioVideoController.java
++++ b/app/src/main/java/org/thunderdog/challegram/player/RecordAudioVideoController.java
+@@ -71,6 +71,9 @@ import org.thunderdog.challegram.widget.ShadowView;
+ import org.thunderdog.challegram.widget.SimpleVideoPlayer;
+ import org.thunderdog.challegram.widget.VideoTimelineView;
+ 
++import dev.mokogram.round.MokoRoundConfig;
++import dev.mokogram.round.MokoRoundController;
++
+ import java.io.File;
+ import java.lang.ref.Reference;
+ import java.util.ArrayList;
+@@ -127,6 +130,10 @@ public class RecordAudioVideoController implements
+   private VoiceWaveformView audioPreviewView;
+   private ImageView muteIcon;
+ 
++  private @Nullable MokoRoundController mokoRoundController;
++  private boolean useProRoundRecorder;
++  private int activeVideoNoteLength = VIDEO_NOTE_LENGTH;
++
+   private boolean preferVideoMode;
+ 
+   public RecordAudioVideoController (BaseActivity context) {
+@@ -180,6 +187,9 @@ public class RecordAudioVideoController implements
+     this.lockView.invalidate();
+     this.videoBottomShadowView.invalidate();
+     this.videoTopShadowView.invalidate();
++    if (mokoRoundController != null) {
++      mokoRoundController.updateThemeColors();
++    }
+   }
+ 
+   // Implementation
+@@ -364,7 +374,9 @@ public class RecordAudioVideoController implements
+       this.switchCameraButtonWrap = new RecordControllerButton(context);
+       this.switchCameraButtonWrap.init(null);
+       this.switchCameraButtonWrap.setOnClickListener(v -> {
+-        if (ownedCamera != null) {
++        if (mokoRoundController != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++          mokoRoundController.switchCamera();
++        } else if (ownedCamera != null) {
+           ownedCamera.switchCamera();
+         }
+       });
+@@ -743,6 +755,20 @@ public class RecordAudioVideoController implements
+     if (Views.isValid(disposableSwitchButton)) {
+       y -= disposableSwitchButton.getMeasuredHeight();
+     }
++
++    updateProRoundOverlays(y);
++  }
++
++  private void updateProRoundOverlays (float flashTopY) {
++    if (mokoRoundController != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++      float editFactorVal = editAnimator.getValue() ? 1f : (recordAnimator.getValue() ? 1f : this.editFactor);
++      float range = MathUtils.clamp(recordFactor);
++      float editRange = Math.max(range, editFactorVal);
++      float videoRange = recordingVideo ? range : 0f;
++      float scale = .6f + .4f * Math.max(recordFactor, editFactorVal);
++      float cx = voiceVideoButtonView.getLeft() + voiceVideoButtonView.getTranslationX() + voiceVideoButtonView.getMeasuredWidth() / 2f;
++      mokoRoundController.updateOverlayLayout(videoRange, scale, cx, flashTopY);
++    }
+   }
+ 
+   private boolean isReleased;
+@@ -1130,16 +1156,24 @@ public class RecordAudioVideoController implements
+     UI.getContext(context).closeAllMedia(true);
+ 
+     if (needVideo) {
+-      if (ownedCamera != null) {
++      if (ownedCamera != null || mokoRoundController != null) {
+         throw new IllegalStateException();
+       }
+       isCameraReady = false;
+-      ownedCamera = context.takeCameraOwnership(new ViewController.CameraOpenOptions()
+-        .mode(CameraController.MODE_ROUND_VIDEO)
+-        .readyListener(this)
+-      );
+-      if (ownedCamera == null) {
+-        return false;
++      useProRoundRecorder = MokoRoundConfig.shouldUseProRecorder(context);
++      if (useProRoundRecorder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++        activeVideoNoteLength = MokoRoundConfig.getResolution(context);
++        mokoRoundController = createMokoRoundController();
++      } else {
++        useProRoundRecorder = false;
++        activeVideoNoteLength = VIDEO_NOTE_LENGTH;
++        ownedCamera = context.takeCameraOwnership(new ViewController.CameraOpenOptions()
++          .mode(CameraController.MODE_ROUND_VIDEO)
++          .readyListener(this)
++        );
++        if (ownedCamera == null) {
++          return false;
++        }
+       }
+       prepareVideoRecording();
+     }
+@@ -1219,10 +1253,12 @@ public class RecordAudioVideoController implements
+     }
+ 
+     if (recordingVideo && (closeMode == CLOSE_MODE_PREVIEW || closeMode == CLOSE_MODE_PREVIEW_SCHEDULE)) {
+-      if (ownedCamera != null) {
+-        ownedCamera.getLegacyManager().setNoPreviewBlur(true);
+-      } else {
+-        Log.w(Log.TAG_ROUND, "ownedCamera.setNoPreviewBlur() failed: null");
++      if (!useProRoundRecorder) {
++        if (ownedCamera != null) {
++          ownedCamera.getLegacyManager().setNoPreviewBlur(true);
++        } else {
++          Log.w(Log.TAG_ROUND, "ownedCamera.setNoPreviewBlur() failed: null");
++        }
+       }
+     }
+     setRecordMode(mode, true);
+@@ -1237,7 +1273,7 @@ public class RecordAudioVideoController implements
+   // Backend
+ 
+   private boolean isVideoRecordingReady () {
+-    return ownedCamera != null && isCameraReady && isRoundVideoFileReady();
++    return (useProRoundRecorder ? mokoRoundController != null : ownedCamera != null) && isCameraReady && isRoundVideoFileReady();
+   }
+ 
+   private boolean isAudioRecordingReady () {
+@@ -1282,18 +1318,25 @@ public class RecordAudioVideoController implements
+   private boolean cleanupVideoPending;
+ 
+   private void cleanupVideoRecording () {
+-    if (recordingVideo && Math.max(recordFactor, editFactor) * (1f - renderFactor) == 0f && ownedCamera != null && !awaitingRoundResult()) {
++    if (recordingVideo && Math.max(recordFactor, editFactor) * (1f - renderFactor) == 0f && (ownedCamera != null || mokoRoundController != null) && !awaitingRoundResult()) {
+       if (recordingRoundVideo) {
+         cleanupVideoPending = true;
+         return;
+       }
+-      ownedCamera.onCleanAfterHide();
+-      ownedCamera.releaseCameraLayout();
++      if (mokoRoundController != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++        mokoRoundController.destroy();
++        mokoRoundController = null;
++      }
++      if (ownedCamera != null) {
++        ownedCamera.onCleanAfterHide();
++        ownedCamera.releaseCameraLayout();
+ 
+-      setupCamera(false);
+-      context.releaseCameraOwnership();
+-      releasedTrace = Log.generateException();
+-      ownedCamera = null;
++        setupCamera(false);
++        context.releaseCameraOwnership();
++        releasedTrace = Log.generateException();
++        ownedCamera = null;
++      }
++      useProRoundRecorder = false;
+ 
+       resetRoundState();
+     }
+@@ -1357,6 +1400,7 @@ public class RecordAudioVideoController implements
+     updateMuteAlpha();
+ 
+     updateVideoY();
++    updateProRoundOverlays(-1f);
+   }
+ 
+   private void setRecordFactor (float factor) {
+@@ -1511,7 +1555,15 @@ public class RecordAudioVideoController implements
+         return;
+       }
+ 
+-      ownedCamera.getLegacyManager().setUseRoundRender(false);
++      if (useProRoundRecorder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++        if (mokoRoundController != null) {
++          mokoRoundController.destroy();
++          mokoRoundController = null;
++        }
++        mokoRoundController = createMokoRoundController();
++      } else if (ownedCamera != null) {
++        ownedCamera.getLegacyManager().setUseRoundRender(false);
++      }
+ 
+       setRecordModeImpl(RECORD_MODE_NONE);
+       resetRoundState();
+@@ -1631,11 +1683,52 @@ public class RecordAudioVideoController implements
+   private String roundOutputPath;
+   private TdApi.File roundFile;
+ 
++  @androidx.annotation.RequiresApi(Build.VERSION_CODES.LOLLIPOP)
++  private MokoRoundController createMokoRoundController () {
++    return new MokoRoundController(context, new MokoRoundController.Callbacks() {
++      @Override
++      public void onProCameraReady () {
++        if (recordMode == RECORD_MODE_VIDEO) {
++          isCameraReady = true;
++          checkActualRecording(CLOSE_MODE_CANCEL);
++        }
++      }
++
++      @Override
++      public void onProCameraSwitched (boolean isForward, boolean toFrontFacing) {
++        onCameraSwitched(isForward, toFrontFacing);
++      }
++
++      @Override
++      public void onProCameraFallbackToLegacy (String reason) {
++        useProRoundRecorder = false;
++        mokoRoundController = null;
++        activeVideoNoteLength = VIDEO_NOTE_LENGTH;
++        if (recordMode == RECORD_MODE_VIDEO && ownedCamera == null) {
++          ownedCamera = context.takeCameraOwnership(new ViewController.CameraOpenOptions()
++            .mode(CameraController.MODE_ROUND_VIDEO)
++            .readyListener(RecordAudioVideoController.this)
++          );
++          if (ownedCamera != null) {
++            setupCamera(true);
++            ownedCamera.setInEarlyInitialization();
++            ownedCamera.setOutputController(context.navigation().getCurrentStackItem());
++            ownedCamera.onPrepareToShow();
++            ownedCamera.takeCameraLayout(videoLayout, 1);
++            if (gotFocus) {
++              ownedCamera.onFocus();
++            }
++          }
++        }
++      }
++    });
++  }
++
+   private void prepareVideoRecording () {
+     if (!StringUtils.isEmpty(roundKey)) {
+       throw new IllegalStateException();
+     }
+-    if (ownedCamera == null) {
++    if (!useProRoundRecorder && ownedCamera == null) {
+       throw new IllegalStateException();
+     }
+     roundKey = "round" + SystemClock.uptimeMillis() + "_" + System.currentTimeMillis() + "_" + Math.random();
+@@ -1647,11 +1740,15 @@ public class RecordAudioVideoController implements
+       }
+     });
+ 
+-    setupCamera(true);
+-    ownedCamera.setInEarlyInitialization();
+-    ownedCamera.setOutputController(context.navigation().getCurrentStackItem());
+-    ownedCamera.onPrepareToShow();
+-    ownedCamera.takeCameraLayout(videoLayout, 1);
++    if (useProRoundRecorder && mokoRoundController != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++      mokoRoundController.prepare(videoLayout, rootLayout, videoBackgroundView);
++    } else {
++      setupCamera(true);
++      ownedCamera.setInEarlyInitialization();
++      ownedCamera.setOutputController(context.navigation().getCurrentStackItem());
++      ownedCamera.onPrepareToShow();
++      ownedCamera.takeCameraLayout(videoLayout, 1);
++    }
+   }
+ 
+   private void setRoundGeneration (long generationId, String outputPath) {
+@@ -1727,7 +1824,11 @@ public class RecordAudioVideoController implements
+     if (this.recordingRoundVideo)
+       throw new IllegalStateException();
+     this.recordingRoundVideo = true;
+-    ownedCamera.getLegacyManager().requestRoundVideoCapture(roundKey, this, roundOutputPath);
++    if (useProRoundRecorder && mokoRoundController != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++      mokoRoundController.startCapture(roundKey, this, roundOutputPath);
++    } else {
++      ownedCamera.getLegacyManager().requestRoundVideoCapture(roundKey, this, roundOutputPath);
++    }
+   }
+ 
+   private void finishVideoRecording (int closeMode) {
+@@ -1737,10 +1838,14 @@ public class RecordAudioVideoController implements
+     this.recordingRoundVideo = false;
+     this.roundCloseMode = closeMode;
+     final boolean needResult = closeMode != CLOSE_MODE_CANCEL;
+-    if (ownedCamera == null) {
+-      throw new RuntimeException(releasedTrace);
++    if (useProRoundRecorder && mokoRoundController != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++      mokoRoundController.finishCapture(roundKey, needResult);
++    } else {
++      if (ownedCamera == null) {
++        throw new RuntimeException(releasedTrace);
++      }
++      ownedCamera.getLegacyManager().finishOrCancelRoundVideoCapture(roundKey, needResult);
+     }
+-    ownedCamera.getLegacyManager().finishOrCancelRoundVideoCapture(roundKey, needResult);
+     if (cleanupVideoPending) {
+       cleanupVideoPending = false;
+       cleanupVideoRecording();
+@@ -1853,7 +1958,7 @@ public class RecordAudioVideoController implements
+             finishFileGeneration(resultFileSize, null);
+           } else {
+             finishFileGeneration(resultFileSize, () ->
+-              sendVideoNote(new TdApi.InputMessageVideoNote(new TdApi.InputVideoNote(new TdApi.InputFileId(roundFile.id), null, savedRoundDurationSeconds, VIDEO_NOTE_LENGTH), obtainSelfDestructType()), Td.newSendOptions(), roundFile)
++              sendVideoNote(new TdApi.InputMessageVideoNote(new TdApi.InputVideoNote(new TdApi.InputFileId(roundFile.id), null, savedRoundDurationSeconds, activeVideoNoteLength), obtainSelfDestructType()), Td.newSendOptions(), roundFile)
+             );
+           }
+         } else {
+@@ -1990,9 +2095,9 @@ public class RecordAudioVideoController implements
+           0
+         );
+         TdApi.InputFileGenerated trimmedFile = new TdApi.InputFileGenerated(roundFile.local.path, conversion, 0);
+-        sendVideoNote(new TdApi.InputMessageVideoNote(new TdApi.InputVideoNote(trimmedFile, null, (int) Math.round(endTimeSeconds - startTimeSeconds), VIDEO_NOTE_LENGTH), obtainSelfDestructType()), initialSendOptions, null);
++        sendVideoNote(new TdApi.InputMessageVideoNote(new TdApi.InputVideoNote(trimmedFile, null, (int) Math.round(endTimeSeconds - startTimeSeconds), activeVideoNoteLength), obtainSelfDestructType()), initialSendOptions, null);
+       } else {
+-        sendVideoNote(new TdApi.InputMessageVideoNote(new TdApi.InputVideoNote(new TdApi.InputFileId(roundFile.id), null, savedRoundDurationSeconds, VIDEO_NOTE_LENGTH), obtainSelfDestructType()), initialSendOptions, roundFile);
++        sendVideoNote(new TdApi.InputMessageVideoNote(new TdApi.InputVideoNote(new TdApi.InputFileId(roundFile.id), null, savedRoundDurationSeconds, activeVideoNoteLength), obtainSelfDestructType()), initialSendOptions, roundFile);
+       }
+     } else {
+       tdlib.client().send(new TdApi.DeleteFile(roundFile.id), tdlib.silentHandler());
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java b/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java
+@@ -276,7 +276,10 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
+               break;
+           }
+         } else if (itemId == R.id.btn_hqRounds) {
+-          v.getToggler().setRadioEnabled(Settings.instance().needHqRoundVideos(), isUpdate);
++          boolean proEnabled = dev.mokogram.round.MokoRoundConfig.shouldUseProRecorder(context);
++          v.setEnabled(!proEnabled);
++          v.setAlpha(proEnabled ? 0.5f : 1f);
++          v.getToggler().setRadioEnabled(!proEnabled && Settings.instance().needHqRoundVideos(), isUpdate);
+         } else if (itemId == R.id.btn_rearRounds) {
+           v.getToggler().setRadioEnabled(Settings.instance().startRoundWithRear(), isUpdate);
+         } else if (itemId == R.id.btn_autoNightModeScheduled_timeOff || itemId == R.id.btn_autoNightModeScheduled_timeOn) {
+@@ -1097,7 +1100,9 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
+         });
+       }
+     } else if (viewId == R.id.btn_hqRounds) {
+-      Settings.instance().setNeedHqRoundVideos(adapter.toggleView(v));
++      if (!dev.mokogram.round.MokoRoundConfig.shouldUseProRecorder(context)) {
++        Settings.instance().setNeedHqRoundVideos(adapter.toggleView(v));
++      }
+     } else if (viewId == R.id.btn_rearRounds) {
+       Settings.instance().setStartRoundWithRear(adapter.toggleView(v));
+     } else if (viewId == R.id.btn_autoNightModeScheduled_location) {

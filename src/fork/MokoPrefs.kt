@@ -28,6 +28,14 @@ object MokoPrefs {
   private const val KEY_WEB_PREVIEW_REPLACE_ON_PASTE = "web_preview_replace_on_paste"
   private const val KEY_WEB_PREVIEW_RULES = "web_preview_rules"
   private const val KEY_DISABLE_SILENT_PIN_NOTIFICATIONS = "disable_silent_pin_notifications"
+  private const val KEY_PRO_ROUND_RECORDER = "pro_round_recorder"
+  private const val KEY_ROUND_VIDEO_RESOLUTION = "round_video_resolution"
+  private const val KEY_ROUND_VIDEO_FPS = "round_video_fps"
+  private const val KEY_ROUND_STABILIZATION = "round_stabilization"
+  private const val KEY_ROUND_AUDIO_HQ = "round_audio_hq"
+  private const val KEY_ROUND_MIRROR_FRONT = "round_mirror_front"
+  private const val KEY_ROUND_DOUBLE_TAP_FLIP = "round_double_tap_flip"
+  private const val KEY_ROUND_SUPERSAMPLE_ON_SEND = "round_supersample_on_send"
 
   data class WebPreviewRule(val pattern: String, val replacement: String)
 
@@ -270,6 +278,81 @@ object MokoPrefs {
   @JvmStatic
   fun setDisableSilentPinNotificationsEnabled(context: Context, enabled: Boolean) {
     prefs(context).edit().putBoolean(KEY_DISABLE_SILENT_PIN_NOTIFICATIONS, enabled).apply()
+  }
+
+  /**
+   * Opt-in (default OFF) for compatibility with older Android / non-Camera2 devices.
+   */
+  @JvmStatic
+  fun isProRoundRecorderEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_PRO_ROUND_RECORDER, false)
+
+  @JvmStatic
+  fun setProRoundRecorderEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_PRO_ROUND_RECORDER, enabled).apply()
+  }
+
+  @JvmStatic
+  fun getRoundVideoResolution(context: Context): Int =
+    prefs(context).getInt(KEY_ROUND_VIDEO_RESOLUTION, 640)
+
+  @JvmStatic
+  fun setRoundVideoResolution(context: Context, resolution: Int) {
+    prefs(context).edit().putInt(KEY_ROUND_VIDEO_RESOLUTION, resolution).apply()
+  }
+
+  @JvmStatic
+  fun getRoundVideoFps(context: Context): Int =
+    prefs(context).getInt(KEY_ROUND_VIDEO_FPS, 60)
+
+  @JvmStatic
+  fun setRoundVideoFps(context: Context, fps: Int) {
+    prefs(context).edit().putInt(KEY_ROUND_VIDEO_FPS, fps).apply()
+  }
+
+  @JvmStatic
+  fun isRoundStabilizationEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_ROUND_STABILIZATION, true)
+
+  @JvmStatic
+  fun setRoundStabilizationEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_ROUND_STABILIZATION, enabled).apply()
+  }
+
+  @JvmStatic
+  fun isRoundAudioHighQuality(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_ROUND_AUDIO_HQ, true)
+
+  @JvmStatic
+  fun setRoundAudioHighQuality(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_ROUND_AUDIO_HQ, enabled).apply()
+  }
+
+  @JvmStatic
+  fun isRoundMirrorFrontEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_ROUND_MIRROR_FRONT, false)
+
+  @JvmStatic
+  fun setRoundMirrorFrontEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_ROUND_MIRROR_FRONT, enabled).apply()
+  }
+
+  @JvmStatic
+  fun isRoundDoubleTapFlipEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_ROUND_DOUBLE_TAP_FLIP, true)
+
+  @JvmStatic
+  fun setRoundDoubleTapFlipEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_ROUND_DOUBLE_TAP_FLIP, enabled).apply()
+  }
+
+  @JvmStatic
+  fun isRoundSupersampleOnSendEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_ROUND_SUPERSAMPLE_ON_SEND, false)
+
+  @JvmStatic
+  fun setRoundSupersampleOnSendEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_ROUND_SUPERSAMPLE_ON_SEND, enabled).apply()
   }
 
   @JvmStatic

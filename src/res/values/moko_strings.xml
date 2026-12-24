@@ -96,4 +96,26 @@
     <string name="moko_change_channel">Change channel</string>
     <string name="moko_select_channel">Select channel</string>
     <string name="moko_no_suitable_channels">No public channels available to link</string>
+
+    <string name="moko_pref_round_videos">Round videos recorder</string>
+    <string name="moko_round_title">Round videos</string>
+    <string name="moko_round_enable">Pro Camera2 recorder</string>
+    <string name="moko_round_enable_note">Uses Camera2 and OpenGL ES for up to 640×640 @ 60 FPS, optical lens switching, stabilization, and front screen ring-light. Opt-in for compatibility with older Android devices.</string>
+    <string name="moko_round_unsupported">Camera2 API is not available on this device. Stock recorder will be used.</string>
+    <string name="moko_round_legacy_warning">Note: This device reports legacy Camera2 hardware level; if recording fails, Mokogram will automatically fall back to the stock recorder.</string>
+    <string name="moko_round_section_quality">Video quality</string>
+    <string name="moko_round_resolution">Resolution</string>
+    <string name="moko_round_res_384">384p (Standard)</string>
+    <string name="moko_round_res_480">480p (High)</string>
+    <string name="moko_round_res_640">640p (Max)</string>
+    <string name="moko_round_fps">Frame rate</string>
+    <string name="moko_round_fps_30">30 FPS</string>
+    <string name="moko_round_fps_60">60 FPS (Auto fallback)</string>
+    <string name="moko_round_stabilization">Video stabilization (EIS/OIS)</string>
+    <string name="moko_round_section_camera">Audio &amp; Camera</string>
+    <string name="moko_round_audio_hq">High-quality audio (128 kbps · 48 kHz)</string>
+    <string name="moko_round_mirror_front">Mirror front camera output</string>
+    <string name="moko_round_double_tap_flip">Double-tap circle to flip camera</string>
+    <string name="moko_round_supersample_on_send">Record at 1080p &amp; downscale on send</string>
+    <string name="moko_round_supersample_on_send_note">Captures at 1080×1080 (high bitrate) and hardware-downscales to your target resolution before sending for maximum sharpness. Adds a short processing step after stopping.</string>
 </resources>
