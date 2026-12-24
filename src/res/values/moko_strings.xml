@@ -120,4 +120,15 @@
     <string name="moko_round_supersample_on_send_note">Captures at 1080×1080 (high bitrate) and hardware-downscales to your target resolution before sending for maximum sharpness. Adds a short processing step after stopping.</string>
 
     <string name="moko_swipe_saved_done">Forwarded to Saved Messages</string>
+
+    <string name="moko_pref_channel_bar">Channel bottom bar</string>
+    <string name="moko_channel_bar_title">Channel bottom bar</string>
+    <string name="moko_channel_bar_hide">Hide channel bottom bar</string>
+    <string name="moko_channel_bar_hide_note">Hides the bottom action bar in joined channels. The join button on channels you have not joined remains visible.</string>
+    <string name="moko_channel_bar_section_actions">Actions</string>
+    <string name="moko_channel_bar_hint">Tap to toggle. Drag the handle or long-press an item to reorder. Enabled actions available for a channel split the bar equally, and the first available action is used when collapsed while scrolling.</string>
+    <string name="moko_channel_bar_action_mute">Mute / Unmute</string>
+    <string name="moko_channel_bar_summary_hidden">Hidden</string>
+    <string name="moko_channel_bar_reset">Reset channel bottom bar</string>
+    <string name="moko_channel_bar_reset_done">Channel bottom bar settings reset</string>
 </resources>

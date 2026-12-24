@@ -39,6 +39,9 @@ object MokoPrefs {
   private const val KEY_QUICK_ACTION_EDIT = "quick_action_edit"
   private const val KEY_QUICK_ACTION_SAVED_MESSAGES = "quick_action_saved_messages"
   private const val KEY_QUICK_ACTION_COPY = "quick_action_copy"
+  private const val KEY_CHANNEL_BAR_HIDDEN = "channel_bar_hidden"
+  private const val KEY_CHANNEL_BAR_DISABLED_ACTIONS = "channel_bar_disabled_actions"
+  private const val KEY_CHANNEL_BAR_ORDER = "channel_bar_order"
 
   data class WebPreviewRule(val pattern: String, val replacement: String)
 
@@ -69,6 +72,13 @@ object MokoPrefs {
     "invite",
     "help",
     "night"
+  )
+
+  val DEFAULT_CHANNEL_BAR_ORDER: List<String> = listOf(
+    "discuss",
+    "mute",
+    "direct_messages",
+    "search"
   )
 
   private fun prefs(context: Context): SharedPreferences {
@@ -389,6 +399,57 @@ object MokoPrefs {
   }
 
   @JvmStatic
+  fun isChannelBarHidden(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CHANNEL_BAR_HIDDEN, false)
+
+  @JvmStatic
+  fun setChannelBarHidden(context: Context, hidden: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CHANNEL_BAR_HIDDEN, hidden).apply()
+    MokoChannelBar.bumpGeneration()
+  }
+
+  @JvmStatic
+  fun isChannelBarActionEnabled(context: Context, key: String): Boolean {
+    val disabled = prefs(context).getStringSet(KEY_CHANNEL_BAR_DISABLED_ACTIONS, emptySet()) ?: emptySet()
+    return !disabled.contains(key)
+  }
+
+  @JvmStatic
+  fun setChannelBarActionEnabled(context: Context, key: String, enabled: Boolean) {
+    val current = (prefs(context).getStringSet(KEY_CHANNEL_BAR_DISABLED_ACTIONS, emptySet()) ?: emptySet()).toMutableSet()
+    if (enabled) current.remove(key) else current.add(key)
+    prefs(context).edit().putStringSet(KEY_CHANNEL_BAR_DISABLED_ACTIONS, current).apply()
+    MokoChannelBar.bumpGeneration()
+  }
+
+  @JvmStatic
+  fun getChannelBarOrder(context: Context): List<String> {
+    val raw = prefs(context).getString(KEY_CHANNEL_BAR_ORDER, null)
+    if (raw.isNullOrBlank()) return DEFAULT_CHANNEL_BAR_ORDER
+    val parsed = raw.split(',').filter { it.isNotBlank() && DEFAULT_CHANNEL_BAR_ORDER.contains(it) }.toMutableList()
+    for (item in DEFAULT_CHANNEL_BAR_ORDER) {
+      if (!parsed.contains(item)) parsed.add(item)
+    }
+    return parsed
+  }
+
+  @JvmStatic
+  fun setChannelBarOrder(context: Context, order: List<String>) {
+    prefs(context).edit().putString(KEY_CHANNEL_BAR_ORDER, order.joinToString(",")).apply()
+    MokoChannelBar.bumpGeneration()
+  }
+
+  @JvmStatic
+  fun resetChannelBar(context: Context) {
+    prefs(context).edit()
+      .remove(KEY_CHANNEL_BAR_HIDDEN)
+      .remove(KEY_CHANNEL_BAR_DISABLED_ACTIONS)
+      .remove(KEY_CHANNEL_BAR_ORDER)
+      .apply()
+    MokoChannelBar.bumpGeneration()
+  }
+
+  @JvmStatic
   fun resetDrawer(context: Context) {
     prefs(context).edit()
       .remove(KEY_DRAWER_HIDDEN)
@@ -401,5 +462,6 @@ object MokoPrefs {
     prefs(context).edit().clear().apply()
     MokoVpnBypass.refresh(context)
     MokoSwipeActions.bumpGeneration()
+    MokoChannelBar.bumpGeneration()
   }
 }

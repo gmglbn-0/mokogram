@@ -1,0 +1,582 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 15:53:29 +0400
+Subject: feature: add customizable actions in channel bottom bar
+
+---
+ .../component/chat/ChatBottomBarView.java     | 350 ++++++++++++++++--
+ .../challegram/ui/MessagesController.java     |  54 ++-
+ 2 files changed, 359 insertions(+), 45 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/component/chat/ChatBottomBarView.java b/app/src/main/java/org/thunderdog/challegram/component/chat/ChatBottomBarView.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/component/chat/ChatBottomBarView.java
++++ b/app/src/main/java/org/thunderdog/challegram/component/chat/ChatBottomBarView.java
+@@ -25,8 +25,12 @@ import android.view.View;
+ 
+ import androidx.annotation.DrawableRes;
+ import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import androidx.annotation.RequiresApi;
+ 
++import java.util.Collections;
++import java.util.List;
++
+ import org.thunderdog.challegram.core.Lang;
+ import org.thunderdog.challegram.telegram.Tdlib;
+ import org.thunderdog.challegram.theme.ColorId;
+@@ -46,6 +50,7 @@ import me.vkryl.android.ViewUtils;
+ import me.vkryl.android.animator.BoolAnimator;
+ import me.vkryl.core.ColorUtils;
+ import me.vkryl.core.MathUtils;
++import me.vkryl.core.StringUtils;
+ 
+ public class ChatBottomBarView extends BaseView {
+   private Drawable drawable;
+@@ -73,7 +78,16 @@ public class ChatBottomBarView extends BaseView {
+         int radius = calculateRadius();
+         int color = Theme.getColor(ColorId.fillingPressed);
+         if (radius == 0) {
+-          c.drawRect(rectF.left, rectF.top, rectF.right, rectF.bottom, Paints.fillingPaint(color));
++          if (collapseFactor == 0f && state != null && state.actions.size() > 1 && pressedSegment >= 0 && pressedSegment < state.actions.size()) {
++            int count = state.actions.size();
++            int col = Lang.rtl() ? (count - 1 - pressedSegment) : pressedSegment;
++            int contentWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
++            float segLeft = getPaddingLeft() + (float) contentWidth * col / count;
++            float segRight = getPaddingLeft() + (float) contentWidth * (col + 1) / count;
++            c.drawRect(segLeft, rectF.top, segRight, rectF.bottom, Paints.fillingPaint(color));
++          } else {
++            c.drawRect(rectF.left, rectF.top, rectF.right, rectF.bottom, Paints.fillingPaint(color));
++          }
+         } else {
+           c.drawRoundRect(rectF, radius, radius, Paints.fillingPaint(color));
+         }
+@@ -131,6 +145,29 @@ public class ChatBottomBarView extends BaseView {
+     return rectF;
+   }
+ 
++  private int pressedSegment = -1;
++
++  private int getSegmentAt (float x) {
++    if (state == null || state.actions.size() <= 1 || collapseFactor > 0.5f) {
++      return 0;
++    }
++    int count = state.actions.size();
++    int contentWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
++    if (contentWidth <= 0) {
++      return 0;
++    }
++    int col = MathUtils.clamp((int) ((x - getPaddingLeft()) * count / contentWidth), 0, count - 1);
++    return Lang.rtl() ? (count - 1 - col) : col;
++  }
++
++  @Nullable
++  private Action getActionAt (int index) {
++    if (state == null || index < 0 || index >= state.actions.size()) {
++      return null;
++    }
++    return state.actions.get(index);
++  }
++
+   @Override
+   public boolean onTouchEvent (MotionEvent e) {
+     if (e.getAction() == MotionEvent.ACTION_DOWN) {
+@@ -140,69 +177,280 @@ public class ChatBottomBarView extends BaseView {
+       if (x < rectF.left || x > rectF.right || y < rectF.top || y > rectF.bottom) {
+         return false;
+       }
++      pressedSegment = getSegmentAt(x);
++      if (state != null && state.actions.size() > 1) {
++        Action pressed = getActionAt(pressedSegment);
++        if (pressed != null && pressed.previewChatId != 0) {
++          setPreviewChatId(null, pressed.previewChatId, null);
++        } else {
++          clearPreviewChat();
++        }
++      }
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && drawable != null) {
++        if (collapseFactor == 0f && state != null && state.actions.size() > 1) {
++          int count = state.actions.size();
++          int col = Lang.rtl() ? (count - 1 - pressedSegment) : pressedSegment;
++          int contentWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
++          int segLeft = getPaddingLeft() + Math.round((float) contentWidth * col / count);
++          int segRight = getPaddingLeft() + Math.round((float) contentWidth * (col + 1) / count);
++          drawable.setHotspotBounds(segLeft, 0, segRight, getMeasuredHeight());
++        } else {
++          drawable.setHotspotBounds((int) rectF.left, (int) rectF.top, (int) rectF.right, (int) rectF.bottom);
++        }
++      }
+     }
+     return super.onTouchEvent(e);
+   }
+ 
++  @Override
++  public void onClickAt (View view, float x, float y) {
++    int seg = getSegmentAt(x);
++    Action action = getActionAt(seg);
++    if (action != null) {
++      setId(action.id);
++    }
++    super.onClickAt(view, x, y);
++  }
++
++  public static final class Action {
++    public final int id;
++    public final String text;
++    @Nullable public final String shortText;
++    @DrawableRes public final int iconRes;
++    public final long previewChatId;
++
++    public Action (int id, String text, @DrawableRes int iconRes) {
++      this(id, text, null, iconRes, 0);
++    }
++
++    public Action (int id, String text, @Nullable String shortText, @DrawableRes int iconRes, long previewChatId) {
++      this.id = id;
++      this.text = text;
++      this.shortText = shortText;
++      this.iconRes = iconRes;
++      this.previewChatId = previewChatId;
++    }
++
++    public boolean sameAs (Action other) {
++      return other != null
++        && this.id == other.id
++        && this.iconRes == other.iconRes
++        && this.previewChatId == other.previewChatId
++        && StringUtils.equalsOrBothEmpty(this.text, other.text)
++        && StringUtils.equalsOrBothEmpty(this.shortText, other.shortText);
++    }
++  }
++
+   private static class State {
+-    private String text;
+-    private int iconRes;
++    private final List<Action> actions;
+ 
+     private float factor;
+     private State prevState;
+ 
+-    private Drawable drawable;
+-    private Text drawingText;
++    private final Drawable drawable;
++    private Text[] drawingTexts;
+ 
+-    public State (String text, @DrawableRes int iconRes) {
+-      this.text = text;
+-      this.iconRes = iconRes;
+-      this.drawable = Drawables.get(iconRes);
++    public State (List<Action> actions) {
++      this.actions = actions;
++      this.drawable = Drawables.get(actions.get(0).iconRes);
++    }
++
++    public boolean sameActions (List<Action> other) {
++      if (other == null || other.size() != actions.size()) {
++        return false;
++      }
++      for (int i = 0; i < actions.size(); i++) {
++        if (!actions.get(i).sameAs(other.get(i))) {
++          return false;
++        }
++      }
++      return true;
+     }
+ 
+     public void layout (int width) {
+-      width -= Screen.dp(8f) * 2;
+-      this.drawingText = width > 0 ? new Text.Builder(Lang.uppercase(this.text), width - Screen.dp(8f), Paints.robotoStyleProvider(16), TextColorSets.Regular.NEUTRAL).allBold().singleLine().build() : null;
++      int count = actions.size();
++      if (width <= 0 || count == 0) {
++        this.drawingTexts = null;
++        return;
++      }
++      if (count == 1) {
++        int avail = width - Screen.dp(8f) * 2;
++        Text text = avail > 0 ? new Text.Builder(Lang.uppercase(actions.get(0).text), avail - Screen.dp(8f), Paints.robotoStyleProvider(16), TextColorSets.Regular.NEUTRAL).allBold().singleLine().build() : null;
++        this.drawingTexts = new Text[] {text};
++        return;
++      }
++
++      float segWidth = (float) width / count;
++      int maxWidth = Math.max(0, Math.round(segWidth) - Screen.dp(16f));
++      if (maxWidth <= 0) {
++        this.drawingTexts = null;
++        return;
++      }
++
++      float[] candidateSizes = count == 2 ? new float[] {15f, 14f, 13f, 12f} : new float[] {14f, 13f, 12f};
++      String[] labels = new String[count];
++      for (int i = 0; i < count; i++) {
++        Action action = actions.get(i);
++        String upper = Lang.uppercase(action.text);
++        if (action.shortText != null && !action.shortText.isEmpty()) {
++          Text probe = new Text.Builder(upper, maxWidth, Paints.robotoStyleProvider(candidateSizes[0]), TextColorSets.Regular.NEUTRAL).allBold().singleLine().build();
++          if (probe.isEllipsized()) {
++            upper = Lang.uppercase(action.shortText);
++          }
++        }
++        labels[i] = upper;
++      }
++
++      Text[] best = null;
++      for (float textSize : candidateSizes) {
++        Text[] built = new Text[count];
++        boolean anyEllipsized = false;
++        for (int i = 0; i < count; i++) {
++          built[i] = new Text.Builder(labels[i], maxWidth, Paints.robotoStyleProvider(textSize), TextColorSets.Regular.NEUTRAL).allBold().singleLine().build();
++          if (built[i].isEllipsized()) {
++            anyEllipsized = true;
++          }
++        }
++        best = built;
++        if (!anyEllipsized) {
++          break;
++        }
++      }
++      this.drawingTexts = best;
+     }
+ 
+     private static final float SCALE = .8f;
+ 
+-    public void draw (Canvas c, View view, float collapseFactor, float factor, float rectX, float rectY) {
+-      float fromCx = view.getPaddingLeft() + (view.getMeasuredWidth() - view.getPaddingRight() - view.getPaddingLeft()) / 2f;
+-      float fromCy = view.getPaddingTop() + (view.getMeasuredHeight() - view.getPaddingBottom() - view.getPaddingTop()) / 2f;
+-
+-      float cx = fromCx + (rectX - fromCx) * collapseFactor;
+-      float cy = fromCy + (rectY - fromCy) * collapseFactor;
++    private float getSegmentCenterX (View view, int index) {
++      int count = actions.size();
++      int contentWidth = view.getMeasuredWidth() - view.getPaddingRight() - view.getPaddingLeft();
++      if (count <= 1) {
++        return view.getPaddingLeft() + contentWidth / 2f;
++      }
++      int col = Lang.rtl() ? (count - 1 - index) : index;
++      return view.getPaddingLeft() + ((float) contentWidth / count) * (col + 0.5f);
++    }
+ 
+-      if (prevState != null) {
+-        c.save();
+-        float displayFactor = 1f - this.factor;
+-        float scale = SCALE + (1f - SCALE) * displayFactor;
+-        c.scale(scale, scale, cx, cy);
+-        prevState.draw(c, view, collapseFactor, displayFactor, cx, cy);
+-        c.restore();
++    private void drawSegmentText (Canvas c, View view, int index, float collapseFactor, float segFactor, float rectX, float rectY) {
++      if (drawingTexts == null || index < 0 || index >= drawingTexts.length || drawingTexts[index] == null) {
++        return;
++      }
++      if (collapseFactor >= 1f) {
++        return;
++      }
++      float fromCy = view.getPaddingTop() + (view.getMeasuredHeight() - view.getPaddingBottom() - view.getPaddingTop()) / 2f;
++      float segCx = getSegmentCenterX(view, index);
++      final float cx;
++      final float cy;
++      final float alpha;
++      if (index == 0) {
++        cx = segCx + (rectX - segCx) * collapseFactor;
++        cy = fromCy + (rectY - fromCy) * collapseFactor;
++        alpha = segFactor * (1f - collapseFactor);
++      } else {
++        float secondaryFade = MathUtils.clamp(1f - collapseFactor * 2.5f);
++        if (secondaryFade <= 0f) {
++          return;
++        }
++        cx = segCx;
++        cy = fromCy;
++        alpha = segFactor * secondaryFade;
++      }
++      if (alpha <= 0f) {
++        return;
+       }
+-      factor *= this.factor;
+       final int saveCount;
+-      final boolean needScale = factor != 1f;
++      final boolean needScale = segFactor != 1f;
+       if (needScale) {
+         saveCount = Views.save(c);
+-        float scale = SCALE + (1f - SCALE) * factor;
++        float scale = SCALE + (1f - SCALE) * segFactor;
+         c.scale(scale, scale, cx, cy);
+       } else {
+         saveCount = -1;
+       }
+-      if (drawingText != null && collapseFactor < 1f) {
+-        drawingText.draw(c, (int) (cx - drawingText.getWidth() / 2f), (int) (cy - drawingText.getHeight() / 2f), null, factor * (1f - collapseFactor));
+-      }
+-      if (collapseFactor > 0f && drawable != null) {
+-        Paint paint = PorterDuffPaint.get(ColorId.circleButtonChatIcon, factor * collapseFactor);
+-        Drawables.drawCentered(c, drawable, cx, cy, paint);
+-      }
++      Text text = drawingTexts[index];
++      text.draw(c, (int) (cx - text.getWidth() / 2f), (int) (cy - text.getHeight() / 2f), null, alpha);
+       if (needScale) {
+         Views.restore(c, saveCount);
+       }
+     }
++
++    private void drawDividers (Canvas c, View view, float collapseFactor, float alpha) {
++      int count = actions.size();
++      if (count <= 1 || collapseFactor >= 1f) {
++        return;
++      }
++      float dividerAlpha = alpha * MathUtils.clamp(1f - collapseFactor * 2.5f);
++      if (dividerAlpha <= 0f) {
++        return;
++      }
++      int contentWidth = view.getMeasuredWidth() - view.getPaddingRight() - view.getPaddingLeft();
++      float segWidth = (float) contentWidth / count;
++      float fromCy = view.getPaddingTop() + (view.getMeasuredHeight() - view.getPaddingBottom() - view.getPaddingTop()) / 2f;
++      float dividerHeight = Screen.dp(20f);
++      float halfWidth = Math.max(1, Screen.dp(0.5f)) / 2f;
++      float top = fromCy - dividerHeight / 2f;
++      float bottom = fromCy + dividerHeight / 2f;
++      Paint paint = Paints.fillingPaint(ColorUtils.alphaColor(dividerAlpha, Theme.separatorColor()));
++      for (int i = 1; i < count; i++) {
++        float x = view.getPaddingLeft() + segWidth * i;
++        c.drawRect(x - halfWidth, top, x + halfWidth, bottom, paint);
++      }
++    }
++
++    private void drawCollapsedIcon (Canvas c, float collapseFactor, float iconFactor, float rectX, float rectY) {
++      if (collapseFactor > 0f && drawable != null && iconFactor > 0f) {
++        final int saveCount;
++        final boolean needScale = iconFactor != 1f;
++        if (needScale) {
++          saveCount = Views.save(c);
++          float scale = SCALE + (1f - SCALE) * iconFactor;
++          c.scale(scale, scale, rectX, rectY);
++        } else {
++          saveCount = -1;
++        }
++        Paint paint = PorterDuffPaint.get(ColorId.circleButtonChatIcon, iconFactor * collapseFactor);
++        Drawables.drawCentered(c, drawable, rectX, rectY, paint);
++        if (needScale) {
++          Views.restore(c, saveCount);
++        }
++      }
++    }
++
++    public void draw (Canvas c, View view, float collapseFactor, float factor, float rectX, float rectY) {
++      if (prevState != null && prevState.actions.size() == actions.size()) {
++        drawDividers(c, view, collapseFactor, factor);
++        float outFactor = factor * (1f - this.factor);
++        float inFactor = factor * this.factor;
++        for (int i = 0; i < actions.size(); i++) {
++          if (prevState.actions.get(i).sameAs(actions.get(i))) {
++            drawSegmentText(c, view, i, collapseFactor, factor, rectX, rectY);
++          } else {
++            prevState.drawSegmentText(c, view, i, collapseFactor, outFactor, rectX, rectY);
++            drawSegmentText(c, view, i, collapseFactor, inFactor, rectX, rectY);
++          }
++        }
++        if (prevState.actions.get(0).iconRes == actions.get(0).iconRes) {
++          drawCollapsedIcon(c, collapseFactor, factor, rectX, rectY);
++        } else {
++          prevState.drawCollapsedIcon(c, collapseFactor, outFactor, rectX, rectY);
++          drawCollapsedIcon(c, collapseFactor, inFactor, rectX, rectY);
++        }
++        return;
++      }
++
++      if (prevState != null) {
++        float displayFactor = factor * (1f - this.factor);
++        prevState.draw(c, view, collapseFactor, displayFactor, rectX, rectY);
++      }
++
++      float curFactor = factor * this.factor;
++      drawDividers(c, view, collapseFactor, curFactor);
++      for (int i = 0; i < actions.size(); i++) {
++        drawSegmentText(c, view, i, collapseFactor, curFactor, rectX, rectY);
++      }
++      drawCollapsedIcon(c, collapseFactor, curFactor, rectX, rectY);
++    }
+   }
+ 
+   private State state;
+@@ -217,12 +465,25 @@ public class ChatBottomBarView extends BaseView {
+   }, AnimatorUtils.DECELERATE_INTERPOLATOR, 180l);
+ 
+   public void setAction (int id, String text, @DrawableRes int iconRes, boolean animated) {
+-    if (this.state != null && this.state.text.equals(text) && this.state.iconRes == iconRes) {
++    setActions(Collections.singletonList(new Action(id, text, iconRes)), animated);
++  }
++
++  public void setActions (List<Action> actions, boolean animated) {
++    if (actions == null || actions.isEmpty()) {
+       return;
+     }
+-    setId(id);
++    if (this.state != null && this.state.sameActions(actions)) {
++      return;
++    }
++    Action primary = actions.get(0);
++    setId(primary.id);
++    if (primary.previewChatId != 0) {
++      setPreviewChatId(null, primary.previewChatId, null);
++    } else {
++      clearPreviewChat();
++    }
+ 
+-    State newState = new State(text, iconRes);
++    State newState = new State(actions);
+     newState.layout(getMeasuredWidth());
+ 
+     if (!animated || this.state == null) {
+@@ -241,11 +502,26 @@ public class ChatBottomBarView extends BaseView {
+     replaceAnimator.setValue(true, true);
+   }
+ 
++  public boolean hasAction (int id) {
++    if (this.state == null) {
++      return false;
++    }
++    for (Action action : this.state.actions) {
++      if (action.id == id) {
++        return true;
++      }
++    }
++    return false;
++  }
++
+   @Override
+   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+     if (state != null) {
+       state.layout(getMeasuredWidth());
++      if (state.prevState != null) {
++        state.prevState.layout(getMeasuredWidth());
++      }
+     }
+   }
+ 
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java b/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
+@@ -14,6 +14,8 @@
+  */
+ package org.thunderdog.challegram.ui;
+ 
++import dev.mokogram.MokoChannelBar;
++
+ import android.app.Activity;
+ import android.app.AlertDialog;
+ import android.app.DatePickerDialog;
+@@ -2048,6 +2050,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
+       openLinkedChat(false);
+     } else if (viewId == R.id.btn_openDirectMessages) {
+       openLinkedChat(true);
++    } else if (viewId == R.id.btn_search) {
++      if (manager.isReadyToSearch()) {
++        openSearchMode();
++      }
+     } else if (viewId == R.id.btn_test) {
+       bottomBar.setAction(R.id.btn_test_crash1, "try again", R.drawable.baseline_remove_circle_24, true);
+     } else if (viewId == R.id.btn_test_crash1) {
+@@ -2656,6 +2662,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
+   }
+ 
+   private long linkedChatId;
++  private long directMessagesChatId;
++  private int lastChannelBarGeneration = MokoChannelBar.getGeneration();
+ 
+   public void setArguments (Arguments args) {
+     super.setArguments(args);
+@@ -3019,6 +3027,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
+       }
+       if (bottomButtonAction == BOTTOM_ACTION_TOGGLE_MUTE) {
+         showBottomButton(bottomButtonAction, 0, animated);
++      } else if (bottomButtonAction == BOTTOM_ACTION_CHANNEL_CUSTOM) {
++        updateChannelBottomBar(animated);
+       }
+     }
+   }
+@@ -3216,12 +3226,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
+       if (TD.isLeft(status)) {
+         showBottomButton(BOTTOM_ACTION_FOLLOW, 0, isUpdate);
+       } else {
+-        TdApi.SupergroupFullInfo info = tdlib.cache().supergroupFull(ChatId.toSupergroupId(chat.id));
+-        if (info != null && info.linkedChatId != 0) {
+-          showBottomButton(BOTTOM_ACTION_DISCUSS, info.linkedChatId, isUpdate);
+-        } else {
+-          showBottomButton(BOTTOM_ACTION_TOGGLE_MUTE, 0, isUpdate);
+-        }
++        updateChannelBottomBar(isUpdate);
+       }
+     } else if (tdlib.isRepliesChat(chat.id)) {
+       setInputVisible(false, false);
+@@ -4052,6 +4057,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
+   @Override
+   public void onFocus () {
+     super.onFocus();
++    if (chat != null && lastChannelBarGeneration != MokoChannelBar.getGeneration()) {
++      lastChannelBarGeneration = MokoChannelBar.getGeneration();
++      updateBottomBar(true);
++    }
+     if (promptDraftPrefillOnFocus) {
+       promptDraftPrefillOnFocus = false;
+       fillDraft(this.fillDraft, true);
+@@ -4280,8 +4289,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
+     long supergroupId = ChatId.toSupergroupId(getChatId());
+     TdApi.SupergroupFullInfo info = supergroupId != 0 ? tdlib.cache().supergroupFull(supergroupId) : null;
+     long linkedChatId = info != null ? info.linkedChatId : 0;
+-    if (this.linkedChatId != linkedChatId) {
++    long directMessagesChatId = info != null ? info.directMessagesChatId : 0;
++    if (this.linkedChatId != linkedChatId || this.directMessagesChatId != directMessagesChatId) {
+       this.linkedChatId = linkedChatId;
++      this.directMessagesChatId = directMessagesChatId;
+       updateBottomBar(true);
+     }
+   }
+@@ -4567,7 +4578,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
+       }
+     }
+ 
+-    if (linkedChatId != 0 && bottomButtonAction != BOTTOM_ACTION_DISCUSS) {
++    if (linkedChatId != 0 && bottomButtonAction != BOTTOM_ACTION_DISCUSS && !(bottomButtonAction == BOTTOM_ACTION_CHANNEL_CUSTOM && bottomBar != null && bottomBar.hasAction(R.id.btn_openLinkedChat))) {
+       ids.append(R.id.btn_openLinkedChat);
+       strings.append(tdlib.isChannel(getChatId()) ? R.string.LinkedGroup : R.string.LinkedChannel);
+     }
+@@ -5973,6 +5984,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
+   private static final int BOTTOM_ACTION_UNPIN_ALL = 3;
+   private static final int BOTTOM_ACTION_DISCUSS = 4;
+   private static final int BOTTOM_ACTION_APPLY_WALLPAPER = 5;
++  private static final int BOTTOM_ACTION_CHANNEL_CUSTOM = 6;
+   private static final int BOTTOM_ACTION_TEST = 100;
+ 
+   private int bottomButtonAction;
+@@ -6028,6 +6040,32 @@ public class MessagesController extends ViewController<MessagesController.Argume
+     checkExtraPadding();
+   }
+ 
++  private void updateChannelBottomBar (boolean animated) {
++    lastChannelBarGeneration = MokoChannelBar.getGeneration();
++    long supergroupId = ChatId.toSupergroupId(chat.id);
++    TdApi.SupergroupFullInfo info = supergroupId != 0 ? tdlib.cache().supergroupFull(supergroupId) : null;
++    long linkedId = info != null ? info.linkedChatId : 0;
++    long dmChatId = info != null ? info.directMessagesChatId : 0;
++    List<ChatBottomBarView.Action> actions = MokoChannelBar.buildActions(
++      context,
++      linkedId,
++      tdlib.chatNotificationsEnabled(chat.id),
++      tdlib.hasDirectMessagesChat(chat.id),
++      dmChatId,
++      !messagesHidden
++    );
++    if (actions.isEmpty()) {
++      this.bottomButtonAction = BOTTOM_ACTION_NONE;
++      hideBottomBar(animated);
++      return;
++    }
++    this.bottomButtonAction = BOTTOM_ACTION_CHANNEL_CUSTOM;
++    boolean animateButtonContent = animated && bottomBarVisible.getFloatValue() > 0f;
++    bottomBar.setActions(actions, animateButtonContent);
++    bottomBarVisible.setValue(true, animated);
++    checkExtraPadding();
++  }
++
+   private void hideBottomBar (boolean animated) {
+     bottomBarVisible.setValue(false, animated);
+     checkExtraPadding();

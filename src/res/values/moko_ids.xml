@@ -5,6 +5,7 @@
     <item name="moko_controller_downloads" type="id" />
     <item name="moko_controller_web_preview" type="id" />
     <item name="moko_controller_round_videos" type="id" />
+    <item name="moko_controller_channel_bar" type="id" />
 
     <item name="moko_btn_settings" type="id" />
     <item name="moko_btn_hide_phone" type="id" />
@@ -23,6 +24,7 @@
     <item name="moko_btn_high_res_photos" type="id" />
     <item name="moko_btn_message_details" type="id" />
     <item name="moko_btn_swipe_actions" type="id" />
+    <item name="moko_btn_channel_bar" type="id" />
     <item name="moko_btn_declutter_ui" type="id" />
     <item name="moko_btn_predictive_back" type="id" />
     <item name="moko_btn_vpn_bypass" type="id" />
@@ -62,4 +64,11 @@
     <item name="moko_btn_round_mirror_front" type="id" />
     <item name="moko_btn_round_double_tap_flip" type="id" />
     <item name="moko_btn_round_supersample_on_send" type="id" />
+
+    <item name="moko_btn_channel_bar_hide" type="id" />
+    <item name="moko_btn_channel_bar_discuss" type="id" />
+    <item name="moko_btn_channel_bar_mute" type="id" />
+    <item name="moko_btn_channel_bar_direct_messages" type="id" />
+    <item name="moko_btn_channel_bar_search" type="id" />
+    <item name="moko_btn_channel_bar_reset" type="id" />
 </resources>
