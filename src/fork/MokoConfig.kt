@@ -8,4 +8,6 @@ package dev.mokogram
 object MokoConfig {
   const val APP_NAME = "Mokogram"
   const val APP_ID = "dev.mokogram.app"
+  const val GITHUB_REPO = "gmglbn-0/mokogram"
+  const val GITHUB_URL = "https://github.com/gmglbn-0/mokogram"
 }

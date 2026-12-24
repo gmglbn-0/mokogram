@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="moko_controller_settings" type="id" />
+    <item name="moko_controller_settings_category" type="id" />
     <item name="moko_controller_drawer_settings" type="id" />
     <item name="moko_controller_downloads" type="id" />
     <item name="moko_controller_web_preview" type="id" />
@@ -8,6 +9,12 @@
     <item name="moko_controller_channel_bar" type="id" />
 
     <item name="moko_btn_settings" type="id" />
+    <item name="moko_cat_appearance" type="id" />
+    <item name="moko_cat_chats" type="id" />
+    <item name="moko_cat_media" type="id" />
+    <item name="moko_cat_links_privacy" type="id" />
+    <item name="moko_cat_notifications_network" type="id" />
+    <item name="moko_btn_github" type="id" />
     <item name="moko_btn_hide_phone" type="id" />
     <item name="moko_btn_declutter_links" type="id" />
     <item name="moko_btn_web_preview_replacements" type="id" />

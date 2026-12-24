@@ -2,15 +2,15 @@ package dev.mokogram.ui
 
 import android.content.Context
 import android.view.View
-import dev.mokogram.MokoChannelBar
 import dev.mokogram.MokoConfig
 import dev.mokogram.MokoPrefs
-import dev.mokogram.MokoSwipeActions
 import dev.mokogram.round.MokoRoundConfig
+import org.thunderdog.challegram.BuildConfig
 import org.thunderdog.challegram.R
 import org.thunderdog.challegram.component.base.SettingView
 import org.thunderdog.challegram.core.Lang
 import org.thunderdog.challegram.telegram.Tdlib
+import org.thunderdog.challegram.telegram.TdlibUi
 import org.thunderdog.challegram.tool.UI
 import org.thunderdog.challegram.ui.ListItem
 import org.thunderdog.challegram.ui.RecyclerViewController
@@ -19,7 +19,7 @@ import org.thunderdog.challegram.unsorted.Settings
 import org.thunderdog.challegram.v.CustomRecyclerView
 
 /**
- * Central settings screen for Mokogram feature toggles.
+ * Category Hub for Mokogram settings.
  */
 class MokoSettingsController(context: Context, tdlib: Tdlib) :
   RecyclerViewController<Void>(context, tdlib), View.OnClickListener {
@@ -34,148 +34,44 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
     adapter = object : SettingsAdapter(this) {
       override fun setValuedSetting(item: ListItem, view: SettingView, isUpdate: Boolean) {
         when (item.id) {
-          R.id.moko_btn_hide_phone -> {
-            view.toggler.setRadioEnabled(Settings.instance().needHidePhoneNumber(), isUpdate)
-          }
-          R.id.moko_btn_declutter_links -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isDeclutterLinksEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_web_preview_replacements -> {
-            val enabled = MokoPrefs.isWebPreviewReplacementsEnabled(context)
-            view.setData(Lang.getString(if (enabled) R.string.moko_state_on else R.string.moko_state_off))
-          }
-          R.id.moko_btn_square_avatars -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isSquareAvatarsEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_declutter_ui -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isDeclutterUiEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_predictive_back -> {
-            val labelRes = when (MokoPrefs.getPredictiveBackMode(context)) {
-              MokoPrefs.PREDICTIVE_BACK_OFF -> R.string.moko_predictive_back_off
-              MokoPrefs.PREDICTIVE_BACK_MATERIAL3 -> R.string.moko_predictive_back_material3
-              else -> R.string.moko_predictive_back_stock
-            }
-            view.setData(Lang.getString(labelRes))
-          }
-          R.id.moko_btn_high_res_photos -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isHighResPhotosEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_round_videos -> {
-            val enabled = MokoRoundConfig.shouldUseProRecorder(context)
-            val label = if (enabled) {
-              "${MokoRoundConfig.getResolution(context)}p · ${MokoRoundConfig.getTargetFps(context)} FPS"
-            } else {
-              Lang.getString(R.string.moko_state_off)
-            }
-            view.setData(label)
-          }
-          R.id.moko_btn_sticker_timestamps -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isHideStickerTimestampsEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_message_seconds -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isShowMessageSecondsEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_service_message_time -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isServiceMessageTimeEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_sticker_scale -> {
-            view.setData("${MokoPrefs.getStickerScalePercent(context)}%")
-          }
-          R.id.moko_btn_message_details -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isMessageDetailsEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_swipe_actions -> {
-            view.setData(MokoSwipeActions.formatSummary(context))
-          }
-          R.id.moko_btn_channel_bar -> {
-            view.setData(MokoChannelBar.formatSummary(context))
-          }
-          R.id.moko_btn_vpn_bypass -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isVpnBypassProxyEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_background_connection -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isBackgroundConnectionEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_disable_silent_pin_notifications -> {
-            view.toggler.setRadioEnabled(MokoPrefs.isDisableSilentPinNotificationsEnabled(context), isUpdate)
-          }
-          R.id.moko_btn_about -> {
-            view.setData(MokoConfig.APP_ID)
-          }
+          R.id.moko_cat_appearance -> view.setData(buildAppearanceSummary())
+          R.id.moko_cat_chats -> view.setData(buildChatsSummary())
+          R.id.moko_cat_media -> view.setData(buildMediaSummary())
+          R.id.moko_cat_links_privacy -> view.setData(buildLinksPrivacySummary())
+          R.id.moko_cat_notifications_network -> view.setData(buildNotificationsNetworkSummary())
+          R.id.moko_btn_downloads -> view.setData(Lang.getString(R.string.moko_downloads_desc))
+          R.id.moko_btn_about -> view.setData("v${BuildConfig.VERSION_NAME} · ${MokoConfig.APP_ID}")
+          R.id.moko_btn_github -> view.setData(MokoConfig.GITHUB_REPO)
         }
       }
     }
 
-    val items = mutableListOf(
-      ListItem(ListItem.TYPE_HEADER_PADDED, 0, 0, R.string.moko_section_privacy),
+    val items = listOf(
+      ListItem(ListItem.TYPE_HEADER_PADDED, 0, 0, R.string.moko_section_categories),
       ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_hide_phone, 0, R.string.moko_pref_hide_phone),
-      ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_hide_phone_note),
-      ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_declutter_links, 0, R.string.moko_pref_declutter_links),
-      ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_declutter_links_note),
-
-      ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_appearance),
-      ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_square_avatars, 0, R.string.moko_pref_square_avatars),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_cat_appearance, R.drawable.baseline_palette_24, R.string.moko_cat_appearance),
       ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_declutter_ui, 0, R.string.moko_pref_declutter_ui),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_cat_chats, R.drawable.baseline_chat_bubble_24, R.string.moko_cat_chats),
       ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_predictive_back, 0, R.string.moko_pref_predictive_back),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_cat_media, R.drawable.baseline_camera_alt_24, R.string.moko_cat_media),
       ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_drawer_settings, 0, R.string.moko_pref_drawer_settings),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_cat_links_privacy, R.drawable.baseline_lock_24, R.string.moko_cat_links_privacy),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_cat_notifications_network, R.drawable.baseline_notifications_24, R.string.moko_cat_notifications_network),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
 
-      ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_chat_media),
+      ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_tools),
       ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_high_res_photos, 0, R.string.moko_pref_high_res_photos),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_round_videos, 0, R.string.moko_pref_round_videos),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_sticker_timestamps, 0, R.string.moko_pref_sticker_timestamps),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_message_seconds, 0, R.string.moko_pref_message_seconds),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_service_message_time, 0, R.string.moko_pref_service_message_time),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_sticker_scale, 0, R.string.moko_pref_sticker_scale),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_message_details, 0, R.string.moko_pref_message_details),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_swipe_actions, 0, R.string.ChatQuickActions),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_channel_bar, 0, R.string.moko_pref_channel_bar),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_web_preview_replacements, 0, R.string.moko_pref_web_preview_replacements),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_downloads, 0, R.string.moko_downloads_title),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_downloads, R.drawable.baseline_file_download_24, R.string.moko_downloads_title),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_phase_note),
-
-      ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_notifications),
-      ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_disable_silent_pin_notifications, 0, R.string.moko_pref_disable_silent_pin_notifications),
-      ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_disable_silent_pin_notifications_note),
-
-      ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_network),
-      ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_vpn_bypass, 0, R.string.moko_pref_vpn_bypass),
-      ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_vpn_bypass_note),
-      ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_background_connection, 0, R.string.moko_pref_background_connection),
-      ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-      ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_background_connection_note),
 
       ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_about),
       ListItem(ListItem.TYPE_SHADOW_TOP),
-      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_about, 0, R.string.moko_about_version),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_about, R.drawable.moko_ic_logo_24, R.string.moko_about_version),
       ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_reset, 0, R.string.moko_reset_prefs),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_github, R.drawable.baseline_github_24, R.string.moko_about_github),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_reset, R.drawable.baseline_undo_24, R.string.moko_reset_prefs),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
     )
 
@@ -185,119 +81,169 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
 
   override fun onFocus() {
     super.onFocus()
-    if (::adapter.isInitialized) {
-      adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
-      adapter.updateValuedSettingById(R.id.moko_btn_round_videos)
-      adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
-      adapter.updateValuedSettingById(R.id.moko_btn_channel_bar)
-    }
+    refreshCategorySummaries()
+  }
+
+  private fun refreshCategorySummaries() {
+    if (!::adapter.isInitialized) return
+    adapter.updateValuedSettingById(R.id.moko_cat_appearance)
+    adapter.updateValuedSettingById(R.id.moko_cat_chats)
+    adapter.updateValuedSettingById(R.id.moko_cat_media)
+    adapter.updateValuedSettingById(R.id.moko_cat_links_privacy)
+    adapter.updateValuedSettingById(R.id.moko_cat_notifications_network)
   }
 
   override fun onClick(v: View) {
     when (v.id) {
-      R.id.moko_btn_hide_phone -> {
-        Settings.instance().setHidePhoneNumber(adapter.toggleView(v))
+      R.id.moko_cat_appearance -> {
+        navigateTo(MokoSettingsCategoryController(context, tdlib, MokoSettingsCategoryController.Category.APPEARANCE))
       }
-      R.id.moko_btn_declutter_links -> {
-        MokoPrefs.setDeclutterLinksEnabled(context, adapter.toggleView(v))
+      R.id.moko_cat_chats -> {
+        navigateTo(MokoSettingsCategoryController(context, tdlib, MokoSettingsCategoryController.Category.CHATS))
       }
-      R.id.moko_btn_web_preview_replacements -> {
-        navigateTo(MokoWebPreviewSettingsController(context, tdlib))
+      R.id.moko_cat_media -> {
+        navigateTo(MokoSettingsCategoryController(context, tdlib, MokoSettingsCategoryController.Category.MEDIA))
       }
-      R.id.moko_btn_square_avatars -> {
-        MokoPrefs.setSquareAvatarsEnabled(context, adapter.toggleView(v))
+      R.id.moko_cat_links_privacy -> {
+        navigateTo(MokoSettingsCategoryController(context, tdlib, MokoSettingsCategoryController.Category.LINKS_PRIVACY))
       }
-      R.id.moko_btn_declutter_ui -> {
-        MokoPrefs.setDeclutterUiEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_predictive_back -> {
-        val modes = intArrayOf(
-          MokoPrefs.PREDICTIVE_BACK_OFF,
-          MokoPrefs.PREDICTIVE_BACK_STOCK,
-          MokoPrefs.PREDICTIVE_BACK_MATERIAL3
-        )
-        val labels = arrayOf(
-          Lang.getString(R.string.moko_predictive_back_off),
-          Lang.getString(R.string.moko_predictive_back_stock),
-          Lang.getString(R.string.moko_predictive_back_material3)
-        )
-        showOptions(Lang.getString(R.string.moko_pref_predictive_back), modes, labels, null, null) { _, selectedMode ->
-          MokoPrefs.setPredictiveBackMode(context, selectedMode)
-          adapter.updateValuedSettingById(R.id.moko_btn_predictive_back)
-          true
-        }
-      }
-      R.id.moko_btn_drawer_settings -> {
-        navigateTo(MokoDrawerSettingsController(context, tdlib))
-      }
-      R.id.moko_btn_high_res_photos -> {
-        MokoPrefs.setHighResPhotosEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_round_videos -> {
-        navigateTo(MokoRoundSettingsController(context, tdlib))
-      }
-      R.id.moko_btn_sticker_timestamps -> {
-        MokoPrefs.setHideStickerTimestampsEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_message_seconds -> {
-        MokoPrefs.setShowMessageSecondsEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_service_message_time -> {
-        MokoPrefs.setServiceMessageTimeEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_sticker_scale -> {
-        val presets = intArrayOf(50, 75, 100, 125, 150)
-        val labels = presets.map { "$it%" }.toTypedArray()
-        showOptions(Lang.getString(R.string.moko_pref_sticker_scale), presets, labels, null, null) { _, selectedPercent ->
-          MokoPrefs.setStickerScalePercent(context, selectedPercent)
-          adapter.updateValuedSettingById(R.id.moko_btn_sticker_scale)
-          true
-        }
-      }
-      R.id.moko_btn_message_details -> {
-        MokoPrefs.setMessageDetailsEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_swipe_actions -> {
-        MokoSwipeActions.showDialog(this) {
-          adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
-        }
-      }
-      R.id.moko_btn_channel_bar -> {
-        navigateTo(MokoChannelBarSettingsController(context, tdlib))
+      R.id.moko_cat_notifications_network -> {
+        navigateTo(MokoSettingsCategoryController(context, tdlib, MokoSettingsCategoryController.Category.NOTIFICATIONS_NETWORK))
       }
       R.id.moko_btn_downloads -> {
         navigateTo(MokoDownloadsController(context, tdlib))
       }
-      R.id.moko_btn_vpn_bypass -> {
-        MokoPrefs.setVpnBypassProxyEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_background_connection -> {
-        MokoPrefs.setBackgroundConnectionEnabled(context, adapter.toggleView(v))
-      }
-      R.id.moko_btn_disable_silent_pin_notifications -> {
-        MokoPrefs.setDisableSilentPinNotificationsEnabled(context, adapter.toggleView(v))
+      R.id.moko_btn_github -> {
+        tdlib.ui().openUrl(this, MokoConfig.GITHUB_URL, TdlibUi.UrlOpenParameters().disableInstantView())
       }
       R.id.moko_btn_reset -> {
+        showResetConfirmation()
+      }
+    }
+  }
+
+  private fun showResetConfirmation() {
+    val options = Options.Builder()
+      .title(Lang.getString(R.string.moko_reset_prefs_confirm))
+      .info(Lang.getString(R.string.moko_reset_prefs_confirm_note))
+      .item(
+        OptionItem(
+          R.id.btn_done,
+          Lang.getString(R.string.moko_reset_prefs_action),
+          OptionColor.RED,
+          R.drawable.baseline_undo_24
+        )
+      )
+      .cancelItem()
+      .build()
+
+    showOptions(options) { _, id ->
+      if (id == R.id.btn_done) {
         MokoPrefs.resetAll(context)
-        adapter.updateValuedSettingById(R.id.moko_btn_declutter_links)
-        adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
-        adapter.updateValuedSettingById(R.id.moko_btn_square_avatars)
-        adapter.updateValuedSettingById(R.id.moko_btn_declutter_ui)
-        adapter.updateValuedSettingById(R.id.moko_btn_predictive_back)
-        adapter.updateValuedSettingById(R.id.moko_btn_high_res_photos)
-        adapter.updateValuedSettingById(R.id.moko_btn_round_videos)
-        adapter.updateValuedSettingById(R.id.moko_btn_sticker_timestamps)
-        adapter.updateValuedSettingById(R.id.moko_btn_message_seconds)
-        adapter.updateValuedSettingById(R.id.moko_btn_service_message_time)
-        adapter.updateValuedSettingById(R.id.moko_btn_sticker_scale)
-        adapter.updateValuedSettingById(R.id.moko_btn_message_details)
-        adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
-        adapter.updateValuedSettingById(R.id.moko_btn_channel_bar)
-        adapter.updateValuedSettingById(R.id.moko_btn_vpn_bypass)
-        adapter.updateValuedSettingById(R.id.moko_btn_background_connection)
-        adapter.updateValuedSettingById(R.id.moko_btn_disable_silent_pin_notifications)
+        refreshCategorySummaries()
         UI.showToast(R.string.moko_reset_prefs_done, 0)
       }
+      true
+    }
+  }
+
+  private fun buildAppearanceSummary(): String {
+    val parts = mutableListOf<String>()
+    if (MokoPrefs.isSquareAvatarsEnabled(context)) {
+      parts.add(Lang.getString(R.string.moko_pref_square_avatars))
+    }
+    if (MokoPrefs.isDeclutterUiEnabled(context)) {
+      parts.add("Declutter UI")
+    }
+    when (MokoPrefs.getPredictiveBackMode(context)) {
+      MokoPrefs.PREDICTIVE_BACK_MATERIAL3 -> parts.add("Material 3 back")
+      MokoPrefs.PREDICTIVE_BACK_OFF -> parts.add("Back off")
+    }
+    if (MokoPrefs.isChannelBarHidden(context)) {
+      parts.add("Channel bar hidden")
+    }
+    return if (parts.isEmpty()) {
+      Lang.getString(R.string.moko_cat_appearance_desc)
+    } else {
+      parts.take(3).joinToString(" · ")
+    }
+  }
+
+  private fun buildChatsSummary(): String {
+    val parts = mutableListOf<String>()
+    val stickerScale = MokoPrefs.getStickerScalePercent(context)
+    if (stickerScale != MokoPrefs.DEFAULT_STICKER_SCALE_PERCENT) {
+      parts.add("Stickers $stickerScale%")
+    }
+    val quickCount = listOf(
+      MokoPrefs.isQuickActionEditEnabled(context),
+      MokoPrefs.isQuickActionSavedMessagesEnabled(context),
+      MokoPrefs.isQuickActionCopyEnabled(context)
+    ).count { it }
+    if (quickCount > 0) {
+      parts.add(if (quickCount == 1) "1 quick action" else "$quickCount quick actions")
+    }
+    if (MokoPrefs.isShowMessageSecondsEnabled(context)) {
+      parts.add("Seconds")
+    }
+    if (MokoPrefs.isHideStickerTimestampsEnabled(context)) {
+      parts.add("Clean stickers")
+    }
+    return if (parts.isEmpty()) {
+      Lang.getString(R.string.moko_cat_chats_desc)
+    } else {
+      parts.take(3).joinToString(" · ")
+    }
+  }
+
+  private fun buildMediaSummary(): String {
+    val parts = mutableListOf<String>()
+    if (MokoPrefs.isHighResPhotosEnabled(context)) {
+      parts.add("High-res photos")
+    }
+    if (MokoRoundConfig.shouldUseProRecorder(context)) {
+      parts.add("Round ${MokoRoundConfig.getResolution(context)}p ${MokoRoundConfig.getTargetFps(context)} FPS")
+    }
+    return if (parts.isEmpty()) {
+      Lang.getString(R.string.moko_cat_media_desc)
+    } else {
+      parts.joinToString(" · ")
+    }
+  }
+
+  private fun buildLinksPrivacySummary(): String {
+    val parts = mutableListOf<String>()
+    if (Settings.instance().needHidePhoneNumber()) {
+      parts.add("Phone hidden")
+    }
+    if (MokoPrefs.isDeclutterLinksEnabled(context)) {
+      parts.add("Declutter links")
+    }
+    if (MokoPrefs.isWebPreviewReplacementsEnabled(context)) {
+      parts.add("Web previews on")
+    }
+    return if (parts.isEmpty()) {
+      Lang.getString(R.string.moko_cat_links_privacy_desc)
+    } else {
+      parts.take(3).joinToString(" · ")
+    }
+  }
+
+  private fun buildNotificationsNetworkSummary(): String {
+    val parts = mutableListOf<String>()
+    if (MokoPrefs.isDisableSilentPinNotificationsEnabled(context)) {
+      parts.add("No silent pins")
+    }
+    if (MokoPrefs.isVpnBypassProxyEnabled(context)) {
+      parts.add("VPN bypass")
+    }
+    if (MokoPrefs.isBackgroundConnectionEnabled(context)) {
+      parts.add("Background alive")
+    }
+    return if (parts.isEmpty()) {
+      Lang.getString(R.string.moko_cat_notifications_network_desc)
+    } else {
+      parts.take(3).joinToString(" · ")
     }
   }
 }

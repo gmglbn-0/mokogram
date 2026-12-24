@@ -1,12 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="moko_settings_title">Mokogram</string>
+    <string name="moko_section_categories">Categories</string>
+    <string name="moko_section_tools">Tools</string>
+    <string name="moko_section_interface">Interface</string>
+    <string name="moko_section_layout">Layout</string>
+    <string name="moko_section_timestamps">Timestamps</string>
+    <string name="moko_section_messages_stickers">Messages &amp; Stickers</string>
+    <string name="moko_section_photos">Photos</string>
+    <string name="moko_section_links">Links</string>
     <string name="moko_section_privacy">Privacy</string>
     <string name="moko_section_appearance">Appearance</string>
     <string name="moko_section_chat_media">Chat &amp; Media</string>
     <string name="moko_section_notifications">Notifications</string>
     <string name="moko_section_network">Network</string>
     <string name="moko_section_about">About</string>
+
+    <string name="moko_cat_appearance">Appearance</string>
+    <string name="moko_cat_appearance_desc">Avatars, UI declutter, drawer, channel bar</string>
+    <string name="moko_cat_chats">Chats</string>
+    <string name="moko_cat_chats_desc">Timestamps, stickers, message info, quick actions</string>
+    <string name="moko_cat_media">Media &amp; Camera</string>
+    <string name="moko_cat_media_desc">Photo uploads, round video recorder</string>
+    <string name="moko_cat_links_privacy">Links &amp; Privacy</string>
+    <string name="moko_cat_links_privacy_desc">Hide phone, tracking links, web previews</string>
+    <string name="moko_cat_notifications_network">Notifications &amp; Network</string>
+    <string name="moko_cat_notifications_network_desc">Silent pins, VPN proxy bypass, background</string>
+    <string name="moko_downloads_desc">Active &amp; recent file downloads</string>
+    <string name="moko_layout_note">Layout changes apply immediately to new views and when re-opening the drawer.</string>
+    <string name="moko_pref_high_res_photos_note">Uploads photos up to 2560px instead of Telegram X\'s default downscale.</string>
+    <string name="moko_pref_web_preview_short_note">Rewrites URLs (e.g. x.com → fxtwitter.com) when fetching rich previews.</string>
 
     <string name="moko_pref_hide_phone">Hide phone number</string>
     <string name="moko_pref_hide_phone_note">Masks your phone number in Settings, Drawer, and your profile.</string>
@@ -76,7 +99,11 @@
     <string name="moko_message_details_copied">Message details copied</string>
 
     <string name="moko_about_version">Mokogram</string>
+    <string name="moko_about_github">Source code</string>
     <string name="moko_reset_prefs">Reset Mokogram preferences</string>
+    <string name="moko_reset_prefs_confirm">Reset Mokogram preferences?</string>
+    <string name="moko_reset_prefs_confirm_note">All Mokogram toggles, sticker size, web preview rules, and recorder settings will be restored to defaults.</string>
+    <string name="moko_reset_prefs_action">Reset</string>
     <string name="moko_reset_prefs_done">Mokogram preferences reset</string>
 
     <string name="moko_theme_monet_light">Monet Light</string>
