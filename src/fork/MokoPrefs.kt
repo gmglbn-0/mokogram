@@ -36,6 +36,9 @@ object MokoPrefs {
   private const val KEY_ROUND_MIRROR_FRONT = "round_mirror_front"
   private const val KEY_ROUND_DOUBLE_TAP_FLIP = "round_double_tap_flip"
   private const val KEY_ROUND_SUPERSAMPLE_ON_SEND = "round_supersample_on_send"
+  private const val KEY_QUICK_ACTION_EDIT = "quick_action_edit"
+  private const val KEY_QUICK_ACTION_SAVED_MESSAGES = "quick_action_saved_messages"
+  private const val KEY_QUICK_ACTION_COPY = "quick_action_copy"
 
   data class WebPreviewRule(val pattern: String, val replacement: String)
 
@@ -356,6 +359,36 @@ object MokoPrefs {
   }
 
   @JvmStatic
+  fun isQuickActionEditEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_QUICK_ACTION_EDIT, false)
+
+  @JvmStatic
+  fun setQuickActionEditEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_QUICK_ACTION_EDIT, enabled).apply()
+    MokoSwipeActions.bumpGeneration()
+  }
+
+  @JvmStatic
+  fun isQuickActionSavedMessagesEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_QUICK_ACTION_SAVED_MESSAGES, false)
+
+  @JvmStatic
+  fun setQuickActionSavedMessagesEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_QUICK_ACTION_SAVED_MESSAGES, enabled).apply()
+    MokoSwipeActions.bumpGeneration()
+  }
+
+  @JvmStatic
+  fun isQuickActionCopyEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_QUICK_ACTION_COPY, false)
+
+  @JvmStatic
+  fun setQuickActionCopyEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_QUICK_ACTION_COPY, enabled).apply()
+    MokoSwipeActions.bumpGeneration()
+  }
+
+  @JvmStatic
   fun resetDrawer(context: Context) {
     prefs(context).edit()
       .remove(KEY_DRAWER_HIDDEN)
@@ -367,5 +400,6 @@ object MokoPrefs {
   fun resetAll(context: Context) {
     prefs(context).edit().clear().apply()
     MokoVpnBypass.refresh(context)
+    MokoSwipeActions.bumpGeneration()
   }
 }

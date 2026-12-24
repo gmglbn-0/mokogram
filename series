@@ -23,3 +23,4 @@ feature/predictive-back.patch
 feature/web-preview-replacements.patch
 feature/disable-silent-pin-notifications.patch
 feature/hq-round-videos.patch
+feature/message-swipe-actions.patch

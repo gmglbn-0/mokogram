@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 15:35:27 +0400
+Subject: feature: add Edit, Saved Messages, and Copy message swipe actions
+
+---
+ .../chat/MessagesTouchHelperCallback.java     |  2 +
+ .../thunderdog/challegram/data/TGMessage.java | 60 +++++++++++++++++--
+ .../challegram/ui/MessagesController.java     |  4 +-
+ .../ui/SettingsThemeController.java           | 23 +------
+ 4 files changed, 62 insertions(+), 27 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/component/chat/MessagesTouchHelperCallback.java b/app/src/main/java/org/thunderdog/challegram/component/chat/MessagesTouchHelperCallback.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/component/chat/MessagesTouchHelperCallback.java
++++ b/app/src/main/java/org/thunderdog/challegram/component/chat/MessagesTouchHelperCallback.java
+@@ -55,6 +55,8 @@ public class MessagesTouchHelperCallback extends CustomTouchHelper.Callback {
+       return 0;
+     }
+ 
++    m.ensureQuickButtonsUpToDate();
++
+     int flags = 0;
+ 
+     if (m.getRightQuickReactions().size() > 0) {
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessage.java
+@@ -8406,8 +8406,8 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+ 
+   // Icons
+ 
+-  private static Drawable iQuickTranslate, iQuickStopTranslate, iQuickReply, iQuickShare, iBadge;
+-  private static String shareText, replyText, translateText, translateStopText;
++  private static Drawable iQuickTranslate, iQuickStopTranslate, iQuickReply, iQuickShare, iQuickEdit, iQuickSavedMessages, iQuickCopy, iBadge;
++  private static String shareText, replyText, editText, savedMessagesText, copyText, translateText, translateStopText;
+   private static boolean initialized;
+ 
+   private static void initResources () {
+@@ -8415,6 +8415,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+     iBadge = Drawables.get(res, R.drawable.baseline_keyboard_arrow_down_20);
+     iQuickReply = Drawables.get(res, R.drawable.baseline_reply_24);
+     iQuickShare = Drawables.get(res, R.drawable.baseline_forward_24);
++    iQuickEdit = Drawables.get(res, R.drawable.baseline_edit_24);
++    iQuickSavedMessages = Drawables.get(res, R.drawable.baseline_bookmark_24);
++    iQuickCopy = Drawables.get(res, R.drawable.baseline_content_copy_24);
+     iQuickTranslate = Drawables.get(res, R.drawable.baseline_translate_24);
+     iQuickStopTranslate = Drawables.get(res, R.drawable.baseline_translate_off_24);
+     initBubbleResources();
+@@ -8424,6 +8427,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+     if (mQuickText != null) {
+       shareText = Lang.getString(R.string.SwipeShare);
+       replyText = Lang.getString(R.string.SwipeReply);
++      editText = Lang.getString(R.string.edit);
++      savedMessagesText = Lang.getString(R.string.SavedMessages);
++      copyText = Lang.getString(R.string.Copy);
+       translateText = Lang.getString(R.string.Translate);
+       translateStopText = Lang.getString(R.string.TranslateOff);
+       xQuickReplyWidth = (int) U.measureText(replyText, mQuickText);
+@@ -8434,7 +8440,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+   }
+ 
+   private static boolean isStaticText (int res) {
+-    return res == R.string.SwipeShare || res == R.string.SwipeReply;
++    return res == R.string.SwipeShare || res == R.string.SwipeReply || res == R.string.edit || res == R.string.SavedMessages || res == R.string.Copy;
+   }
+ 
+   public static void processLanguageEvent (@Lang.EventType int eventType, int arg1) {
+@@ -9290,6 +9296,28 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+   private final ArrayList<SwipeQuickAction> rightActions = new ArrayList<>();
+   private int leftQuickDefaultPosition = 0;
+   private int rightQuickDefaultPosition = 0;
++  private int quickButtonsGeneration = -1;
++
++  public void ensureQuickButtonsUpToDate () {
++    if (quickButtonsGeneration != dev.mokogram.MokoSwipeActions.getGeneration()) {
++      computeQuickButtons();
++    }
++  }
++
++  private void addBalancedRightAction (SwipeQuickAction action) {
++    if (rightActions.isEmpty()) {
++      rightActions.add(action);
++      return;
++    }
++    int aboveCount = rightQuickDefaultPosition;
++    int belowCount = rightActions.size() - 1 - rightQuickDefaultPosition;
++    if (aboveCount <= belowCount) {
++      rightQuickDefaultPosition += 1;
++      rightActions.add(0, action);
++    } else {
++      rightActions.add(action);
++    }
++  }
+ 
+   public static class SwipeQuickAction {
+     public String text;
+@@ -9321,11 +9349,17 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+       return;
+     }
+ 
++    quickButtonsGeneration = dev.mokogram.MokoSwipeActions.getGeneration();
++
+     final boolean canReply = Settings.instance().needChatQuickReply() && messagesController().canWriteMessagesOrWaitingForReply() && !messagesController().needTabs() && canReplyTo();
+     final boolean canShare = Settings.instance().needChatQuickShare() && !messagesController().isSecretChat() && canBeForwarded();
++    final boolean canEdit = dev.mokogram.MokoPrefs.isQuickActionEditEnabled(org.thunderdog.challegram.unsorted.AppContext.get()) && !isNotSent() && canEditText();
++    final boolean canCopy = dev.mokogram.MokoPrefs.isQuickActionCopyEnabled(org.thunderdog.challegram.unsorted.AppContext.get()) && canBeSaved() && canCopyText();
++    final boolean canSaveToSavedMessages = dev.mokogram.MokoPrefs.isQuickActionSavedMessagesEnabled(org.thunderdog.challegram.unsorted.AppContext.get()) && !messagesController().isSecretChat() && !tdlib.isSelfChat(getChatId()) && canBeForwarded();
+ 
+     leftActions.clear();
+     rightActions.clear();
++    leftQuickDefaultPosition = 0;
+     rightQuickDefaultPosition = 0;
+ 
+     SwipeQuickAction replyButton = null;
+@@ -9353,6 +9387,12 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+       }
+     }
+ 
++    if (canEdit) {
++      addBalancedRightAction(new SwipeQuickAction(editText, iQuickEdit, () -> {
++        dev.mokogram.MokoSwipeActions.editMessage(this);
++      }, true, false));
++    }
++
+     final String[] quickReactions = Settings.instance().getQuickReactions(tdlib);
+     for (int a = 0; a < quickReactions.length; a++) {
+       final String reactionString = quickReactions[a];
+@@ -9386,11 +9426,23 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
+ 
+ 
+ 
++    if (canCopy) {
++      addBalancedRightAction(new SwipeQuickAction(copyText, iQuickCopy, () -> {
++        dev.mokogram.MokoSwipeActions.copyMessage(this);
++      }, true, false));
++    }
++
+     if (canShare) {
+-      leftActions.add(new SwipeQuickAction(shareText, iQuickShare, () -> {
++      addBalancedRightAction(new SwipeQuickAction(shareText, iQuickShare, () -> {
+         messagesController().shareMessages(getAllMessages(), false);
+       }, true, false));
+     }
++
++    if (canSaveToSavedMessages) {
++      addBalancedRightAction(new SwipeQuickAction(savedMessagesText, iQuickSavedMessages, () -> {
++        dev.mokogram.MokoSwipeActions.forwardToSavedMessages(tdlib, getChatId(), getAllMessages());
++      }, true, false));
++    }
+   }
+ 
+   public ArrayList<SwipeQuickAction> getLeftQuickReactions () {
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java b/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/MessagesController.java
+@@ -3527,7 +3527,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
+     if (needTabs() && y < HeaderView.getSize(true))
+       return false;
+ 
+-    if (Settings.instance().needChatQuickShare()) {
++    if (dev.mokogram.MokoSwipeActions.hasLeftSwipeActions(context)) {
+       if (Lang.rtl()) {
+         int width = contentView.getMeasuredWidth();
+         return width != 0 && x >= width - bound;
+@@ -7372,7 +7372,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
+     sendButton.forceState(false, false);
+   }
+ 
+-  private void editMessage (@NonNull MessageWithProperties m) {
++  public void editMessage (@NonNull MessageWithProperties m) {
+     if (isEditingMessage()) {
+       return;
+     }
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java b/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/SettingsThemeController.java
+@@ -286,20 +286,7 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
+           int time = v.getId() == R.id.btn_autoNightModeScheduled_timeOn ? Settings.instance().getNightModeScheduleOn() : Settings.instance().getNightModeScheduleOff();
+           v.setData(U.timeToString(time));
+         } else if (itemId == R.id.btn_chatSwipes) {
+-          StringBuilder b = new StringBuilder();
+-          if (Settings.instance().needChatQuickShare()) {
+-            b.append(Lang.getString(R.string.QuickActionSettingShare));
+-          }
+-          if (Settings.instance().needChatQuickReply()) {
+-            if (b.length() > 0) {
+-              b.append(Lang.getConcatSeparator());
+-            }
+-            b.append(Lang.getString(R.string.QuickActionSettingReply));
+-          }
+-          if (b.length() == 0) {
+-            b.append(Lang.getString(R.string.QuickActionSettingNone));
+-          }
+-          v.setData(b.toString());
++          v.setData(dev.mokogram.MokoSwipeActions.formatSummary(context));
+         } else if (itemId == R.id.btn_systemEmoji) {
+           v.getToggler().setRadioEnabled(Settings.instance().useSystemEmoji(), isUpdate);
+         } else if (itemId == R.id.btn_customVibrations) {
+@@ -1206,13 +1193,7 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
+     } else if (viewId == R.id.btn_instantViewMode) {
+       showInstantViewOptions();
+     } else if (viewId == R.id.btn_chatSwipes) {
+-      showSettings(R.id.btn_chatSwipes, new ListItem[] {
+-        new ListItem(ListItem.TYPE_CHECKBOX_OPTION, R.id.btn_messageShare, 0, R.string.Share, R.id.btn_messageShare, Settings.instance().needChatQuickShare()),
+-        new ListItem(ListItem.TYPE_CHECKBOX_OPTION, R.id.btn_messageReply, 0, R.string.Reply, R.id.btn_messageReply, Settings.instance().needChatQuickReply())
+-      }, (id, result) -> {
+-        Settings.instance().setDisableChatQuickActions(result.get(R.id.btn_messageShare) != R.id.btn_messageShare, result.get(R.id.btn_messageReply) != R.id.btn_messageReply);
+-        adapter.updateValuedSettingById(R.id.btn_chatSwipes);
+-      });
++      dev.mokogram.MokoSwipeActions.showDialog(this, () -> adapter.updateValuedSettingById(R.id.btn_chatSwipes));
+     } else if (viewId == R.id.btn_systemEmoji) {
+       Settings.instance().setUseSystemEmoji(adapter.toggleView(v));
+     } else if (viewId == R.id.btn_customVibrations) {

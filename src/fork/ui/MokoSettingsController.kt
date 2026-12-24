@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import dev.mokogram.MokoConfig
 import dev.mokogram.MokoPrefs
+import dev.mokogram.MokoSwipeActions
 import dev.mokogram.round.MokoRoundConfig
 import org.thunderdog.challegram.R
 import org.thunderdog.challegram.component.base.SettingView
@@ -83,6 +84,9 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_btn_message_details -> {
             view.toggler.setRadioEnabled(MokoPrefs.isMessageDetailsEnabled(context), isUpdate)
           }
+          R.id.moko_btn_swipe_actions -> {
+            view.setData(MokoSwipeActions.formatSummary(context))
+          }
           R.id.moko_btn_vpn_bypass -> {
             view.toggler.setRadioEnabled(MokoPrefs.isVpnBypassProxyEnabled(context), isUpdate)
           }
@@ -137,6 +141,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_message_details, 0, R.string.moko_pref_message_details),
       ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_swipe_actions, 0, R.string.ChatQuickActions),
+      ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_web_preview_replacements, 0, R.string.moko_pref_web_preview_replacements),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_downloads, 0, R.string.moko_downloads_title),
@@ -176,6 +182,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
     if (::adapter.isInitialized) {
       adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
       adapter.updateValuedSettingById(R.id.moko_btn_round_videos)
+      adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
     }
   }
 
@@ -243,6 +250,11 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       R.id.moko_btn_message_details -> {
         MokoPrefs.setMessageDetailsEnabled(context, adapter.toggleView(v))
       }
+      R.id.moko_btn_swipe_actions -> {
+        MokoSwipeActions.showDialog(this) {
+          adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
+        }
+      }
       R.id.moko_btn_downloads -> {
         navigateTo(MokoDownloadsController(context, tdlib))
       }
@@ -269,6 +281,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
         adapter.updateValuedSettingById(R.id.moko_btn_service_message_time)
         adapter.updateValuedSettingById(R.id.moko_btn_sticker_scale)
         adapter.updateValuedSettingById(R.id.moko_btn_message_details)
+        adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
         adapter.updateValuedSettingById(R.id.moko_btn_vpn_bypass)
         adapter.updateValuedSettingById(R.id.moko_btn_background_connection)
         adapter.updateValuedSettingById(R.id.moko_btn_disable_silent_pin_notifications)

@@ -118,4 +118,6 @@
     <string name="moko_round_double_tap_flip">Double-tap circle to flip camera</string>
     <string name="moko_round_supersample_on_send">Record at 1080p &amp; downscale on send</string>
     <string name="moko_round_supersample_on_send_note">Captures at 1080×1080 (high bitrate) and hardware-downscales to your target resolution before sending for maximum sharpness. Adds a short processing step after stopping.</string>
+
+    <string name="moko_swipe_saved_done">Forwarded to Saved Messages</string>
 </resources>
