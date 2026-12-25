@@ -1,6 +1,8 @@
 package dev.mokogram.ui
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.view.View
 import dev.mokogram.MokoConfig
 import dev.mokogram.MokoPrefs
@@ -40,7 +42,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_cat_links_privacy -> view.setData(buildLinksPrivacySummary())
           R.id.moko_cat_notifications_network -> view.setData(buildNotificationsNetworkSummary())
           R.id.moko_btn_downloads -> view.setData(Lang.getString(R.string.moko_downloads_desc))
-          R.id.moko_btn_about -> view.setData("v${BuildConfig.VERSION_NAME} · ${MokoConfig.APP_ID}")
+          R.id.moko_btn_about -> view.setData("v${resolveInstalledVersionName()} · ${MokoConfig.APP_ID}")
           R.id.moko_btn_github -> view.setData(MokoConfig.GITHUB_REPO)
         }
       }
@@ -244,6 +246,23 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       Lang.getString(R.string.moko_cat_notifications_network_desc)
     } else {
       parts.take(3).joinToString(" · ")
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun resolveInstalledVersionName(): String {
+    return try {
+      val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        context.packageManager.getPackageInfo(
+          context.packageName,
+          PackageManager.PackageInfoFlags.of(0)
+        )
+      } else {
+        context.packageManager.getPackageInfo(context.packageName, 0)
+      }
+      info.versionName?.takeIf { it.isNotEmpty() } ?: BuildConfig.VERSION_NAME
+    } catch (_: Throwable) {
+      BuildConfig.VERSION_NAME
     }
   }
 }
