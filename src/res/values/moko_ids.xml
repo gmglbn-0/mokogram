@@ -78,4 +78,8 @@
     <item name="moko_btn_channel_bar_direct_messages" type="id" />
     <item name="moko_btn_channel_bar_search" type="id" />
     <item name="moko_btn_channel_bar_reset" type="id" />
+
+    <!-- Reply in another chat -->
+    <item name="moko_btn_reply_in_another_chat" type="id" />
+    <item name="moko_btn_message_reply_in_another_chat" type="id" />
 </resources>

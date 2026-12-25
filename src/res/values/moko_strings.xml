@@ -158,4 +158,6 @@
     <string name="moko_channel_bar_summary_hidden">Hidden</string>
     <string name="moko_channel_bar_reset">Reset channel bottom bar</string>
     <string name="moko_channel_bar_reset_done">Channel bottom bar settings reset</string>
+    <string name="moko_reply_in_another_chat">Reply in another chat</string>
+    <string name="moko_reply_to_chat_title">Reply to…</string>
 </resources>
