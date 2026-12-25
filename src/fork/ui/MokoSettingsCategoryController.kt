@@ -85,6 +85,9 @@ class MokoSettingsCategoryController(
           R.id.moko_btn_swipe_actions -> {
             view.setData(MokoSwipeActions.formatSummary(context))
           }
+          R.id.moko_btn_transcription -> {
+            view.setData(MokoTranscriptionSettingsController.formatSummary(context))
+          }
 
           // Media & Camera (with inlined Round Videos)
           R.id.moko_btn_high_res_photos -> {
@@ -203,6 +206,8 @@ class MokoSettingsCategoryController(
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_message_details, 0, R.string.moko_pref_message_details),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_swipe_actions, 0, R.string.ChatQuickActions),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_transcription, 0, R.string.moko_pref_transcription),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
       ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_phase_note),
     )
@@ -310,7 +315,10 @@ class MokoSettingsCategoryController(
     if (!::adapter.isInitialized) return
     when (category) {
       Category.APPEARANCE -> adapter.updateValuedSettingById(R.id.moko_btn_channel_bar)
-      Category.CHATS -> adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
+      Category.CHATS -> {
+        adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
+        adapter.updateValuedSettingById(R.id.moko_btn_transcription)
+      }
       Category.LINKS_PRIVACY -> adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
       else -> Unit
     }
@@ -375,6 +383,9 @@ class MokoSettingsCategoryController(
         MokoSwipeActions.showDialog(this) {
           adapter.updateValuedSettingById(R.id.moko_btn_swipe_actions)
         }
+      }
+      R.id.moko_btn_transcription -> {
+        navigateTo(MokoTranscriptionSettingsController(context, tdlib))
       }
 
       // Media & Camera

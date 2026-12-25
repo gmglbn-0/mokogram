@@ -42,6 +42,10 @@ object MokoPrefs {
   private const val KEY_CHANNEL_BAR_HIDDEN = "channel_bar_hidden"
   private const val KEY_CHANNEL_BAR_DISABLED_ACTIONS = "channel_bar_disabled_actions"
   private const val KEY_CHANNEL_BAR_ORDER = "channel_bar_order"
+  private const val KEY_TRANSCRIPTION_MODE = "transcription_mode"
+  private const val KEY_WHISPER_MODEL_ID = "whisper_model_id"
+  private const val KEY_WHISPER_LANGUAGE = "whisper_language"
+  private const val KEY_WHISPER_CUSTOM_MODELS = "whisper_custom_models"
 
   data class WebPreviewRule(val pattern: String, val replacement: String)
 
@@ -58,6 +62,12 @@ object MokoPrefs {
   const val PREDICTIVE_BACK_STOCK = 1
   const val PREDICTIVE_BACK_MATERIAL3 = 2
   const val DEFAULT_PREDICTIVE_BACK_MODE = PREDICTIVE_BACK_STOCK
+
+  const val TRANSCRIPTION_MODE_OFF = 0
+  const val TRANSCRIPTION_MODE_AUTO = 1
+  const val TRANSCRIPTION_MODE_TELEGRAM = 2
+  const val TRANSCRIPTION_MODE_LOCAL = 3
+  const val DEFAULT_TRANSCRIPTION_MODE = TRANSCRIPTION_MODE_OFF
 
   const val DEFAULT_STICKER_SCALE_PERCENT = 100
   const val MIN_STICKER_SCALE_PERCENT = 50
@@ -455,6 +465,49 @@ object MokoPrefs {
       .remove(KEY_DRAWER_HIDDEN)
       .remove(KEY_DRAWER_ORDER)
       .apply()
+  }
+
+  @JvmStatic
+  fun getTranscriptionMode(context: Context): Int =
+    prefs(context).getInt(KEY_TRANSCRIPTION_MODE, DEFAULT_TRANSCRIPTION_MODE)
+
+  @JvmStatic
+  fun setTranscriptionMode(context: Context, mode: Int) {
+    val clamped = when (mode) {
+      TRANSCRIPTION_MODE_OFF,
+      TRANSCRIPTION_MODE_AUTO,
+      TRANSCRIPTION_MODE_TELEGRAM,
+      TRANSCRIPTION_MODE_LOCAL -> mode
+      else -> DEFAULT_TRANSCRIPTION_MODE
+    }
+    prefs(context).edit().putInt(KEY_TRANSCRIPTION_MODE, clamped).apply()
+  }
+
+  @JvmStatic
+  fun getWhisperModelId(context: Context): String =
+    prefs(context).getString(KEY_WHISPER_MODEL_ID, "") ?: ""
+
+  @JvmStatic
+  fun setWhisperModelId(context: Context, modelId: String) {
+    prefs(context).edit().putString(KEY_WHISPER_MODEL_ID, modelId).apply()
+  }
+
+  @JvmStatic
+  fun getWhisperLanguage(context: Context): String =
+    prefs(context).getString(KEY_WHISPER_LANGUAGE, "auto") ?: "auto"
+
+  @JvmStatic
+  fun setWhisperLanguage(context: Context, language: String) {
+    prefs(context).edit().putString(KEY_WHISPER_LANGUAGE, language.ifBlank { "auto" }).apply()
+  }
+
+  @JvmStatic
+  fun getWhisperCustomModelsJson(context: Context): String =
+    prefs(context).getString(KEY_WHISPER_CUSTOM_MODELS, "") ?: ""
+
+  @JvmStatic
+  fun setWhisperCustomModelsJson(context: Context, json: String) {
+    prefs(context).edit().putString(KEY_WHISPER_CUSTOM_MODELS, json).apply()
   }
 
   @JvmStatic

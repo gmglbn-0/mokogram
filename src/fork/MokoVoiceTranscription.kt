@@ -7,6 +7,9 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.View
+import dev.mokogram.whisper.MokoWhisperEngine
+import dev.mokogram.whisper.MokoWhisperModelManager
+import dev.mokogram.whisper.MokoWhisperNative
 import org.drinkless.tdlib.TdApi
 import org.thunderdog.challegram.R
 import org.thunderdog.challegram.core.Lang
@@ -34,6 +37,9 @@ object MokoVoiceTranscription {
 
   private val collapsedMap = ConcurrentHashMap<String, Boolean>()
   private val localPendingMap = ConcurrentHashMap<String, Boolean>()
+  private val localStatusMap = ConcurrentHashMap<String, String>()
+  private val localPartialMap = ConcurrentHashMap<String, String>()
+  private val localResultMap = ConcurrentHashMap<String, String>()
   private val localErrorMap = ConcurrentHashMap<String, String>()
   private val trialLeftByAccount = ConcurrentHashMap<Int, Int>()
 
@@ -75,10 +81,33 @@ object MokoVoiceTranscription {
     if (message.chatId == 0L || message.id == 0L) return false
     if (message.sendingState != null) return false
     if (TD.isSelfDestructTypeImmediately(message)) return false
+
+    val appContext = UI.getContext()
+    val mode = MokoPrefs.getTranscriptionMode(appContext)
+    if (mode == MokoPrefs.TRANSCRIPTION_MODE_OFF) return false
+
     if (result != null) return true
-    if (tdlib.hasPremium()) return true
-    val trialLeft = trialLeftByAccount[tdlib.id()] ?: 0
-    return trialLeft > 0
+    if (getLocalTranscript(message.chatId, message.id) != null) return true
+
+    val hasTelegram = tdlib.hasPremium() || (trialLeftByAccount[tdlib.id()] ?: 0) > 0
+    val hasLocal = MokoWhisperNative.isSupported() && MokoWhisperModelManager.hasAnyDownloadedModel(appContext)
+    return when (mode) {
+      MokoPrefs.TRANSCRIPTION_MODE_TELEGRAM -> hasTelegram
+      MokoPrefs.TRANSCRIPTION_MODE_LOCAL -> hasLocal
+      else -> hasTelegram || hasLocal
+    }
+  }
+
+  private fun getLocalTranscript(chatId: Long, messageId: Long): String? {
+    val k = key(chatId, messageId)
+    val inMem = localResultMap[k]
+    if (inMem != null) return inMem
+    val cached = MokoWhisperEngine.getCachedTranscript(UI.getContext(), chatId, messageId)
+    if (cached != null) {
+      localResultMap[k] = cached
+      return cached
+    }
+    return null
   }
 
   @JvmStatic
@@ -86,6 +115,8 @@ object MokoVoiceTranscription {
     if (result != null) {
       val k = key(chatId, messageId)
       localPendingMap.remove(k)
+      localStatusMap.remove(k)
+      localPartialMap.remove(k)
       localErrorMap.remove(k)
     }
   }
@@ -111,9 +142,15 @@ object MokoVoiceTranscription {
     messageId: Long,
     result: TdApi.SpeechRecognitionResult?
   ): Int {
+    if (MokoPrefs.getTranscriptionMode(UI.getContext()) == MokoPrefs.TRANSCRIPTION_MODE_OFF) {
+      return STATE_IDLE
+    }
     val k = key(chatId, messageId)
     if (localPendingMap[k] == true) {
       return STATE_PENDING
+    }
+    if (getLocalTranscript(chatId, messageId) != null) {
+      return if (isCollapsed(chatId, messageId)) STATE_COLLAPSED else STATE_EXPANDED
     }
     if (result != null) {
       return when (result.constructor) {
@@ -146,9 +183,24 @@ object MokoVoiceTranscription {
     messageId: Long,
     result: TdApi.SpeechRecognitionResult?
   ): String? {
+    if (MokoPrefs.getTranscriptionMode(UI.getContext()) == MokoPrefs.TRANSCRIPTION_MODE_OFF) {
+      return null
+    }
     val k = key(chatId, messageId)
-    if (localPendingMap[k] == true && result == null) {
+    if (localPendingMap[k] == true) {
+      val partial = localPartialMap[k]
+      if (!partial.isNullOrEmpty()) return "$partial…"
+      val status = localStatusMap[k]
+      if (!status.isNullOrEmpty()) return status
       return Lang.getString(R.string.moko_transcribe_pending)
+    }
+    val localText = getLocalTranscript(chatId, messageId)
+    if (localText != null) {
+      return if (isCollapsed(chatId, messageId)) {
+        null
+      } else {
+        localText.trim().ifEmpty { Lang.getString(R.string.moko_transcribe_empty) }
+      }
     }
     if (result != null) {
       return when (result.constructor) {
@@ -206,10 +258,15 @@ object MokoVoiceTranscription {
     tdlib: Tdlib?,
     chatId: Long,
     messageId: Long,
+    mediaFile: TdApi.File?,
     result: TdApi.SpeechRecognitionResult?,
     onUiStateChanged: Runnable?
   ) {
     if (tdlib == null || chatId == 0L || messageId == 0L) return
+    val appContext = UI.getContext()
+    val mode = MokoPrefs.getTranscriptionMode(appContext)
+    if (mode == MokoPrefs.TRANSCRIPTION_MODE_OFF) return
+
     val state = getButtonState(chatId, messageId, result)
     when (state) {
       STATE_PENDING -> {
@@ -227,21 +284,119 @@ object MokoVoiceTranscription {
         val k = key(chatId, messageId)
         setCollapsed(chatId, messageId, false)
         localErrorMap.remove(k)
+        localPartialMap.remove(k)
+
+        val hasLocal = MokoWhisperNative.isSupported() && MokoWhisperModelManager.hasAnyDownloadedModel(appContext)
+        val hasTelegram = tdlib.hasPremium() || (trialLeftByAccount[tdlib.id()] ?: 0) > 0
+
+        if (mode == MokoPrefs.TRANSCRIPTION_MODE_LOCAL || (mode == MokoPrefs.TRANSCRIPTION_MODE_AUTO && !hasTelegram && hasLocal)) {
+          startLocalTranscription(tdlib, chatId, messageId, mediaFile, onUiStateChanged)
+          return
+        }
+
         localPendingMap[k] = true
+        localStatusMap[k] = Lang.getString(R.string.moko_transcribe_pending)
         onUiStateChanged?.run()
-        tdlib.send(TdApi.RecognizeSpeech(chatId, messageId)) { obj, error ->
+
+        tdlib.send(TdApi.RecognizeSpeech(chatId, messageId)) { _, error ->
           if (error != null) {
-            localPendingMap.remove(k)
-            val errText = formatError(error)
-            localErrorMap[k] = errText
-            UI.post {
-              onUiStateChanged?.run()
+            if (mode == MokoPrefs.TRANSCRIPTION_MODE_AUTO && hasLocal) {
+              UI.post {
+                startLocalTranscription(tdlib, chatId, messageId, mediaFile, onUiStateChanged)
+              }
+            } else {
+              localPendingMap.remove(k)
+              localStatusMap.remove(k)
+              localErrorMap[k] = formatError(error)
+              UI.post {
+                onUiStateChanged?.run()
+              }
             }
           }
-          // On Ok, TDLib emits UpdateMessageContent with SpeechRecognitionResultPending/Text/Error.
         }
       }
     }
+  }
+
+  private fun startLocalTranscription(
+    tdlib: Tdlib,
+    chatId: Long,
+    messageId: Long,
+    mediaFile: TdApi.File?,
+    onUiStateChanged: Runnable?
+  ) {
+    val k = key(chatId, messageId)
+    val appContext = UI.getContext()
+    if (mediaFile == null) {
+      localPendingMap.remove(k)
+      localStatusMap.remove(k)
+      localErrorMap[k] = Lang.getString(R.string.moko_transcribe_error)
+      onUiStateChanged?.run()
+      return
+    }
+
+    localPendingMap[k] = true
+    localErrorMap.remove(k)
+    localPartialMap.remove(k)
+
+    val localPath = mediaFile.local?.path
+    if (mediaFile.local?.isDownloadingCompleted == true && !localPath.isNullOrEmpty()) {
+      localStatusMap[k] = Lang.getString(R.string.moko_transcribe_pending)
+      onUiStateChanged?.run()
+      runWhisperOnPath(appContext, chatId, messageId, localPath, onUiStateChanged)
+    } else {
+      localStatusMap[k] = Lang.getString(R.string.moko_transcribe_downloading_audio)
+      onUiStateChanged?.run()
+      tdlib.send(TdApi.DownloadFile(mediaFile.id, 32, 0, 0, true)) { obj, error ->
+        if (error != null || obj !is TdApi.File || !obj.local.isDownloadingCompleted || obj.local.path.isNullOrEmpty()) {
+          localPendingMap.remove(k)
+          localStatusMap.remove(k)
+          localErrorMap[k] = error?.message ?: Lang.getString(R.string.moko_transcribe_error)
+          UI.post { onUiStateChanged?.run() }
+          return@send
+        }
+        val downloadedPath = obj.local.path
+        UI.post {
+          localStatusMap[k] = Lang.getString(R.string.moko_transcribe_pending)
+          onUiStateChanged?.run()
+          runWhisperOnPath(appContext, chatId, messageId, downloadedPath, onUiStateChanged)
+        }
+      }
+    }
+  }
+
+  private fun runWhisperOnPath(
+    appContext: android.content.Context,
+    chatId: Long,
+    messageId: Long,
+    filePath: String,
+    onUiStateChanged: Runnable?
+  ) {
+    val k = key(chatId, messageId)
+    MokoWhisperEngine.transcribeAsync(
+      context = appContext,
+      chatId = chatId,
+      messageId = messageId,
+      audioFilePath = filePath,
+      onPartial = { partial ->
+        localPartialMap[k] = partial
+        onUiStateChanged?.run()
+      },
+      onSuccess = { text ->
+        localPendingMap.remove(k)
+        localStatusMap.remove(k)
+        localPartialMap.remove(k)
+        localResultMap[k] = text
+        onUiStateChanged?.run()
+      },
+      onError = { err ->
+        localPendingMap.remove(k)
+        localStatusMap.remove(k)
+        localPartialMap.remove(k)
+        localErrorMap[k] = err
+        onUiStateChanged?.run()
+      }
+    )
   }
 
   @JvmStatic

@@ -1,0 +1,319 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 19:10:38 +0400
+Subject: feature: local whisper.cpp speech recognition engine
+
+---
+ app/build.gradle.kts                          |   1 +
+ app/jni/BuildWhisper.cmake                    |  60 ++++++
+ app/jni/CMakeLists.txt                        |   5 +-
+ app/jni/moko_whisper_jni.cpp                  | 178 ++++++++++++++++++
+ .../challegram/data/FileComponent.java        |   1 +
+ .../challegram/data/TGMessageVideo.java       |   3 +-
+ 6 files changed, 246 insertions(+), 2 deletions(-)
+ create mode 100644 app/jni/BuildWhisper.cmake
+ create mode 100644 app/jni/moko_whisper_jni.cpp
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 0000000..0000000 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -698,6 +698,7 @@ android {
+           targets += "tgxjni"
+           if (!variant.isLegacy) {
+             targets += "tgcallsjni"
++            targets += "moko_whisper"
+           }
+           arguments(
+             "-DANDROID_PLATFORM=android-${selectedMinSdk}",
+diff --git a/app/jni/BuildWhisper.cmake b/app/jni/BuildWhisper.cmake
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/app/jni/BuildWhisper.cmake
+@@ -0,0 +1,60 @@
++# Local on-device speech recognition via whisper.cpp (API 21+ only).
++if (ANDROID_MIN_SDK_VERSION GREATER_EQUAL 21)
++  include(FetchContent)
++
++  # whisper.cpp / ggml use C++ exceptions in a few helper paths; override -fno-exceptions locally.
++  string(REPLACE "-fno-exceptions" "" MOKO_WHISPER_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
++  set(CMAKE_CXX_FLAGS "${MOKO_WHISPER_CXX_FLAGS} -fexceptions")
++
++  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
++  set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
++  set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
++  set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
++  set(WHISPER_SDL2 OFF CACHE BOOL "" FORCE)
++  set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
++  set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
++  set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
++  set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
++  set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
++  set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
++  set(GGML_AVX OFF CACHE BOOL "" FORCE)
++  set(GGML_AVX2 OFF CACHE BOOL "" FORCE)
++  set(GGML_FMA OFF CACHE BOOL "" FORCE)
++  set(GGML_F16C OFF CACHE BOOL "" FORCE)
++  set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
++  set(GGML_CUDA OFF CACHE BOOL "" FORCE)
++  set(GGML_METAL OFF CACHE BOOL "" FORCE)
++
++  FetchContent_Declare(
++    moko_whisper_cpp
++    URL https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.7.5.tar.gz
++  )
++  FetchContent_MakeAvailable(moko_whisper_cpp)
++
++  add_library(moko_whisper SHARED
++    "${PROJECT_SOURCE_DIR}/moko_whisper_jni.cpp"
++  )
++
++  target_link_libraries(moko_whisper PRIVATE
++    whisper
++    log
++    android
++  )
++
++  target_compile_options(moko_whisper PRIVATE
++    -fexceptions
++    -O3
++  )
++
++  target_link_options(moko_whisper PRIVATE
++    "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--gc-sections,--icf=safe>"
++    "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--exclude-libs,ALL>"
++  )
++
++  if (${ANDROID_ABI} STREQUAL "arm64-v8a" OR ${ANDROID_ABI} STREQUAL "x86_64")
++    # Enable 16 KB ELF alignment for Android 15+ devices.
++    target_link_options(moko_whisper PRIVATE
++      "-Wl,-z,max-page-size=16384"
++    )
++  endif()
++endif()
+diff --git a/app/jni/CMakeLists.txt b/app/jni/CMakeLists.txt
+index 0000000..0000000 100644
+--- a/app/jni/CMakeLists.txt
++++ b/app/jni/CMakeLists.txt
+@@ -331,4 +331,7 @@ if (${ANDROID_ABI} STREQUAL "arm64-v8a" OR ${ANDROID_ABI} STREQUAL "x86_64")
+ endif()
+ 
+ include(AndroidNdkModules)
+-android_ndk_import_module_cpufeatures()
+\ No newline at end of file
++android_ndk_import_module_cpufeatures()
++
++# Local Whisper speech recognition (API 21+)
++include("${PROJECT_SOURCE_DIR}/BuildWhisper.cmake")
+\ No newline at end of file
+diff --git a/app/jni/moko_whisper_jni.cpp b/app/jni/moko_whisper_jni.cpp
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/app/jni/moko_whisper_jni.cpp
+@@ -0,0 +1,178 @@
++#include <jni.h>
++#include <android/log.h>
++#include <string>
++#include <vector>
++#include "whisper.h"
++
++#define LOG_TAG "MokoWhisper"
++#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
++#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
++
++namespace {
++
++struct CallbackState {
++  JNIEnv* env;
++  jobject callbackObj;
++  jmethodID onPartialMethod;
++  jmethodID isCancelledMethod;
++};
++
++std::string trimWhitespace(const std::string& s) {
++  size_t start = s.find_first_not_of(" \t\r\n");
++  if (start == std::string::npos) return "";
++  size_t end = s.find_last_not_of(" \t\r\n");
++  return s.substr(start, end - start + 1);
++}
++
++std::string collectSegmentsText(struct whisper_context* ctx) {
++  std::string out;
++  const int nSegments = whisper_full_n_segments(ctx);
++  for (int i = 0; i < nSegments; ++i) {
++    const char* seg = whisper_full_get_segment_text(ctx, i);
++    if (seg != nullptr) {
++      out += seg;
++    }
++  }
++  return trimWhitespace(out);
++}
++
++void onNewSegment(struct whisper_context* ctx, struct whisper_state* /*state*/, int /*n_new*/, void* user_data) {
++  auto* cb = static_cast<CallbackState*>(user_data);
++  if (cb == nullptr || cb->callbackObj == nullptr || cb->onPartialMethod == nullptr) {
++    return;
++  }
++  std::string text = collectSegmentsText(ctx);
++  if (text.empty()) {
++    return;
++  }
++  jstring jText = cb->env->NewStringUTF(text.c_str());
++  if (jText != nullptr) {
++    cb->env->CallVoidMethod(cb->callbackObj, cb->onPartialMethod, jText);
++    cb->env->DeleteLocalRef(jText);
++  }
++}
++
++bool onAbortCheck(void* user_data) {
++  auto* cb = static_cast<CallbackState*>(user_data);
++  if (cb == nullptr || cb->callbackObj == nullptr || cb->isCancelledMethod == nullptr) {
++    return false;
++  }
++  jboolean cancelled = cb->env->CallBooleanMethod(cb->callbackObj, cb->isCancelledMethod);
++  return cancelled == JNI_TRUE;
++}
++
++} // namespace
++
++extern "C" JNIEXPORT jlong JNICALL
++Java_dev_mokogram_whisper_MokoWhisperNative_nativeInitContext(
++    JNIEnv* env,
++    jobject /*thiz*/,
++    jstring jModelPath) {
++  if (jModelPath == nullptr) {
++    return 0;
++  }
++  const char* modelPath = env->GetStringUTFChars(jModelPath, nullptr);
++  if (modelPath == nullptr) {
++    return 0;
++  }
++  struct whisper_context_params cparams = whisper_context_default_params();
++  cparams.use_gpu = false;
++  struct whisper_context* ctx = whisper_init_from_file_with_params(modelPath, cparams);
++  env->ReleaseStringUTFChars(jModelPath, modelPath);
++  if (ctx == nullptr) {
++    LOGE("Failed to initialize whisper context");
++    return 0;
++  }
++  return reinterpret_cast<jlong>(ctx);
++}
++
++extern "C" JNIEXPORT void JNICALL
++Java_dev_mokogram_whisper_MokoWhisperNative_nativeFreeContext(
++    JNIEnv* /*env*/,
++    jobject /*thiz*/,
++    jlong contextPtr) {
++  if (contextPtr != 0) {
++    auto* ctx = reinterpret_cast<struct whisper_context*>(contextPtr);
++    whisper_free(ctx);
++  }
++}
++
++extern "C" JNIEXPORT jstring JNICALL
++Java_dev_mokogram_whisper_MokoWhisperNative_nativeTranscribe(
++    JNIEnv* env,
++    jobject /*thiz*/,
++    jlong contextPtr,
++    jfloatArray jPcm16k,
++    jint nThreads,
++    jstring jLanguage,
++    jobject callbackObj) {
++  if (contextPtr == 0 || jPcm16k == nullptr) {
++    return nullptr;
++  }
++  auto* ctx = reinterpret_cast<struct whisper_context*>(contextPtr);
++  const jsize pcmLen = env->GetArrayLength(jPcm16k);
++  if (pcmLen <= 0) {
++    return env->NewStringUTF("");
++  }
++
++  std::vector<float> pcm(static_cast<size_t>(pcmLen));
++  env->GetFloatArrayRegion(jPcm16k, 0, pcmLen, pcm.data());
++
++  std::string langStr;
++  if (jLanguage != nullptr) {
++    const char* rawLang = env->GetStringUTFChars(jLanguage, nullptr);
++    if (rawLang != nullptr) {
++      langStr = rawLang;
++      env->ReleaseStringUTFChars(jLanguage, rawLang);
++    }
++  }
++
++  CallbackState cbState{};
++  cbState.env = env;
++  cbState.callbackObj = callbackObj;
++  cbState.onPartialMethod = nullptr;
++  cbState.isCancelledMethod = nullptr;
++  if (callbackObj != nullptr) {
++    jclass cls = env->GetObjectClass(callbackObj);
++    if (cls != nullptr) {
++      cbState.onPartialMethod = env->GetMethodID(cls, "onPartialResult", "(Ljava/lang/String;)V");
++      cbState.isCancelledMethod = env->GetMethodID(cls, "isCancelled", "()Z");
++      env->DeleteLocalRef(cls);
++    }
++  }
++
++  struct whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
++  wparams.n_threads = nThreads > 0 ? nThreads : 4;
++  wparams.translate = false;
++  wparams.print_realtime = false;
++  wparams.print_progress = false;
++  wparams.print_timestamps = false;
++  wparams.print_special = false;
++  wparams.no_timestamps = true;
++  wparams.single_segment = false;
++  wparams.no_context = true;
++  wparams.suppress_blank = true;
++  wparams.suppress_nst = true;
++
++  if (langStr.empty() || langStr == "auto") {
++    wparams.language = "auto";
++  } else {
++    wparams.language = langStr.c_str();
++  }
++
++  if (callbackObj != nullptr) {
++    wparams.new_segment_callback = onNewSegment;
++    wparams.new_segment_callback_user_data = &cbState;
++    wparams.abort_callback = onAbortCheck;
++    wparams.abort_callback_user_data = &cbState;
++  }
++
++  const int rc = whisper_full(ctx, wparams, pcm.data(), static_cast<int>(pcm.size()));
++  if (rc != 0) {
++    LOGE("whisper_full failed with code %d", rc);
++    return nullptr;
++  }
++
++  std::string result = collectSegmentsText(ctx);
++  return env->NewStringUTF(result.c_str());
++}
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java b/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java
+@@ -681,6 +681,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+               context.tdlib(),
+               message.chatId,
+               message.id,
++              voice.voice,
+               voice.speechRecognitionResult,
+               onTranscriptionChanged
+             );
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java
+@@ -814,7 +814,8 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+             transcribeCaught = false;
+             performClickSoundFeedback();
+             TdApi.SpeechRecognitionResult speechResult = videoNote != null ? videoNote.speechRecognitionResult : null;
+-            MokoVoiceTranscription.onButtonClick(tdlib, getChatId(), getId(), speechResult, () -> {
++            TdApi.File videoFile = videoNote != null ? videoNote.video : null;
++            MokoVoiceTranscription.onButtonClick(tdlib, getChatId(), getId(), videoFile, speechResult, () -> {
+               updateTranscript(true);
+               invalidateOverlay();
+             });

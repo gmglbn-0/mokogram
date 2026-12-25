@@ -173,6 +173,11 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
 
   private fun buildChatsSummary(): String {
     val parts = mutableListOf<String>()
+    when (MokoPrefs.getTranscriptionMode(context)) {
+      MokoPrefs.TRANSCRIPTION_MODE_AUTO -> parts.add("Transcriptions (Auto)")
+      MokoPrefs.TRANSCRIPTION_MODE_TELEGRAM -> parts.add("Transcriptions (Telegram)")
+      MokoPrefs.TRANSCRIPTION_MODE_LOCAL -> parts.add("Transcriptions (Whisper)")
+    }
     val stickerScale = MokoPrefs.getStickerScalePercent(context)
     if (stickerScale != MokoPrefs.DEFAULT_STICKER_SCALE_PERCENT) {
       parts.add("Stickers $stickerScale%")
@@ -194,7 +199,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
     return if (parts.isEmpty()) {
       Lang.getString(R.string.moko_cat_chats_desc)
     } else {
-      parts.take(3).joinToString(" · ")
+      parts.take(4).joinToString(" · ")
     }
   }
 

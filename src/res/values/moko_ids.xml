@@ -82,4 +82,13 @@
     <!-- Reply in another chat -->
     <item name="moko_btn_reply_in_another_chat" type="id" />
     <item name="moko_btn_message_reply_in_another_chat" type="id" />
+
+    <!-- Voice & video note transcription -->
+    <item name="moko_controller_transcription" type="id" />
+    <item name="moko_btn_transcription" type="id" />
+    <item name="moko_btn_transcription_mode" type="id" />
+    <item name="moko_btn_whisper_language" type="id" />
+    <item name="moko_btn_whisper_model" type="id" />
+    <item name="moko_btn_whisper_add_custom" type="id" />
+    <item name="moko_btn_whisper_clear_cache" type="id" />
 </resources>

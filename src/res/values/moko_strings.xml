@@ -19,7 +19,7 @@
     <string name="moko_cat_appearance">Appearance</string>
     <string name="moko_cat_appearance_desc">Avatars, UI declutter, drawer, channel bar</string>
     <string name="moko_cat_chats">Chats</string>
-    <string name="moko_cat_chats_desc">Timestamps, stickers, message info, quick actions</string>
+    <string name="moko_cat_chats_desc">Timestamps, stickers, message info, quick actions, transcriptions</string>
     <string name="moko_cat_media">Media &amp; Camera</string>
     <string name="moko_cat_media_desc">Photo uploads, round video recorder</string>
     <string name="moko_cat_links_privacy">Links &amp; Privacy</string>
@@ -165,4 +165,34 @@
     <string name="moko_transcribe_too_long">Voice message is too long to transcribe</string>
     <string name="moko_transcribe_premium_required">Telegram Premium is required for transcription</string>
     <string name="moko_transcribe_error">Failed to transcribe</string>
+    <string name="moko_transcribe_downloading_audio">Downloading audio…</string>
+
+    <string name="moko_pref_transcription">Voice &amp; video transcription</string>
+    <string name="moko_transcription_title">Speech recognition</string>
+    <string name="moko_transcription_section_general">General</string>
+    <string name="moko_transcription_mode">Transcription engine</string>
+    <string name="moko_transcription_mode_off">Off</string>
+    <string name="moko_transcription_mode_auto">Auto (Telegram → Local Whisper)</string>
+    <string name="moko_transcription_mode_telegram">Telegram only (TDLib)</string>
+    <string name="moko_transcription_mode_local">Local only (Whisper)</string>
+    <string name="moko_transcription_mode_note">Auto uses Telegram Premium / trial when available and falls back to local Whisper offline or for non-Premium accounts. Choose Off to hide the transcribe button.</string>
+    <string name="moko_whisper_language">Whisper language</string>
+    <string name="moko_whisper_lang_auto">Auto-detect</string>
+    <string name="moko_whisper_section_models">Whisper models (on-device)</string>
+    <string name="moko_whisper_models_note">Models are stored locally in app storage and never bundled into the APK. Tap a model to download or select it.</string>
+    <string name="moko_whisper_unsupported">Local Whisper requires Android 5.0+ with native support.</string>
+    <string name="moko_whisper_add_custom">Add custom model (HuggingFace / URL)</string>
+    <string name="moko_whisper_add_custom_title">Add custom Whisper model</string>
+    <string name="moko_whisper_add_custom_url_hint">HuggingFace URL or owner/repo/file.bin</string>
+    <string name="moko_whisper_add_custom_name_hint">Display name (optional)</string>
+    <string name="moko_whisper_add_custom_invalid">Invalid URL. Paste a direct .bin link or HuggingFace URL.</string>
+    <string name="moko_whisper_model_active">Active</string>
+    <string name="moko_whisper_model_downloaded">Downloaded</string>
+    <string name="moko_whisper_model_not_downloaded">Not downloaded</string>
+    <string name="moko_whisper_model_downloading">Downloading</string>
+    <string name="moko_whisper_model_set_active">Use this model</string>
+    <string name="moko_whisper_model_delete">Delete downloaded file</string>
+    <string name="moko_whisper_model_remove">Remove custom model</string>
+    <string name="moko_whisper_clear_cache">Clear local transcript cache</string>
+    <string name="moko_whisper_clear_cache_done">Local transcript cache cleared</string>
 </resources>

@@ -27,3 +27,4 @@ feature/message-swipe-actions.patch
 feature/channel-bottom-bar.patch
 feature/reply-in-another-chat.patch
 feature/voice-transcription.patch
+feature/local-whisper.patch
