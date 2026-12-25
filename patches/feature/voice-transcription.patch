@@ -1,0 +1,771 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 18:25:43 +0400
+Subject: feature: native voice and video note speech recognition
+
+---
+ .../challegram/data/FileComponent.java        |  87 ++++++-
+ .../challegram/data/TGMessageFile.java        | 161 ++++++++++++-
+ .../challegram/data/TGMessageVideo.java       | 219 +++++++++++++++++-
+ .../thunderdog/challegram/telegram/Tdlib.java |   2 +-
+ 4 files changed, 455 insertions(+), 14 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java b/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/FileComponent.java
+@@ -16,11 +16,14 @@ package org.thunderdog.challegram.data;
+ 
+ import android.graphics.Canvas;
+ import android.graphics.Color;
++import android.graphics.RectF;
+ import android.os.SystemClock;
+ import android.view.MotionEvent;
+ import android.view.View;
+ import android.view.ViewParent;
+ 
++import dev.mokogram.MokoVoiceTranscription;
++
+ import androidx.annotation.ColorInt;
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+@@ -235,6 +238,30 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+   // VOICE
+ 
+   private float unreadFactor;
++  private @Nullable Runnable onTranscriptionChanged;
++  private float transcribeExpandFactor;
++  private final RectF transcribeBtnRect = new RectF();
++  private boolean transcribeCaught;
++
++  public void setOnTranscriptionChanged (@Nullable Runnable callback) {
++    this.onTranscriptionChanged = callback;
++  }
++
++  public void setTranscribeExpandFactor (float factor) {
++    this.transcribeExpandFactor = factor;
++  }
++
++  public @Nullable TdApi.SpeechRecognitionResult getSpeechRecognitionResult () {
++    return voice != null ? voice.speechRecognitionResult : null;
++  }
++
++  public boolean hasTranscribeButton () {
++    return voice != null && MokoVoiceTranscription.canShowButton(context.tdlib(), message, voice.speechRecognitionResult);
++  }
++
++  private int getTranscribeButtonReservedWidth () {
++    return hasTranscribeButton() ? MokoVoiceTranscription.getButtonMarginStart() + MokoVoiceTranscription.getButtonWidth() : 0;
++  }
+ 
+   public FileComponent (@NonNull TGMessage context, @NonNull TdApi.Message message, @NonNull TdApi.VoiceNote voice, TdApi.Message playPauseFile, TGPlayerController.PlayListBuilder playListBuilder) {
+     this.context = context;
+@@ -244,7 +271,15 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+   }
+ 
+   public void setVoice (TdApi.VoiceNote voice, TdApi.Message playPauseFile, TGPlayerController.PlayListBuilder playListBuilder) {
++    final boolean sameVoiceFile = this.voice != null && this.progress != null && this.waveform != null &&
++      this.voice.voice != null && voice.voice != null && this.voice.voice.id == voice.voice.id;
+     this.voice = voice;
++    if (message != null) {
++      MokoVoiceTranscription.onServerResultUpdated(message.chatId, message.id, voice.speechRecognitionResult);
++    }
++    if (sameVoiceFile) {
++      return;
++    }
+ 
+     initSubtitle();
+     this.waveform = new Waveform(voice.waveform, Waveform.MODE_BITMAP, context.isOutgoingBubble());
+@@ -358,7 +393,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+       buildTitles(maxWidth - (getPreviewSize() + getPreviewOffset()));
+     }
+     if (waveform != null) {
+-      waveform.layout(Math.min(Screen.dp(420f), Math.min(TGMessage.getEstimatedContentMaxWidth(), maxWidth) - Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS) * 2 - getPreviewOffset() - (int) sizeWidth - Screen.dp(12f)));
++      waveform.layout(Math.min(Screen.dp(420f), Math.min(TGMessage.getEstimatedContentMaxWidth(), maxWidth) - Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS) * 2 - getPreviewOffset() - (int) sizeWidth - Screen.dp(12f) - getTranscribeButtonReservedWidth()));
+     }
+   }
+ 
+@@ -525,7 +560,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+   public int getWidth () {
+     int contentWidth = getPreviewSize() + getPreviewOffset();
+     if (waveform != null) {
+-      contentWidth += waveform.getWidth() + sizeWidth + Screen.dp(12f);
++      contentWidth += waveform.getWidth() + sizeWidth + Screen.dp(12f) + getTranscribeButtonReservedWidth();
+     } else {
+       contentWidth += Math.max(getTitleWidth(), sizeWidth) + Screen.dp(6f);
+     }
+@@ -573,6 +608,14 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+     switch (event.getAction()) {
+       case MotionEvent.ACTION_DOWN: {
+         clearTouch();
++        if (waveform != null && hasTranscribeButton() && !transcribeBtnRect.isEmpty()) {
++          int pad = Screen.dp(6f);
++          if (x >= transcribeBtnRect.left - pad && x <= transcribeBtnRect.right + pad &&
++              y >= transcribeBtnRect.top - pad && y <= transcribeBtnRect.bottom + pad) {
++            transcribeCaught = true;
++            return true;
++          }
++        }
+         if (waveform != null && isPlaying && playDuration > 0 && playPosition >= 0) {
+           int radius = Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS);
+           int waveformLeft = startX + radius * 2 + getPreviewOffset();
+@@ -600,6 +643,14 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+         return loadCaught;
+       }
+       case MotionEvent.ACTION_MOVE: {
++        if (transcribeCaught) {
++          int pad = Screen.dp(12f);
++          if (x < transcribeBtnRect.left - pad || x > transcribeBtnRect.right + pad ||
++              y < transcribeBtnRect.top - pad || y > transcribeBtnRect.bottom + pad) {
++            transcribeCaught = false;
++          }
++          return transcribeCaught;
++        }
+         if (!(loadCaught || seekCaught != null))
+           return false;
+         if (waveform != null) {
+@@ -622,6 +673,20 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+         break;
+       }
+       case MotionEvent.ACTION_UP: {
++        if (transcribeCaught) {
++          transcribeCaught = false;
++          if (message != null && voice != null) {
++            context.performClickSoundFeedback();
++            MokoVoiceTranscription.onButtonClick(
++              context.tdlib(),
++              message.chatId,
++              message.id,
++              voice.speechRecognitionResult,
++              onTranscriptionChanged
++            );
++          }
++          return true;
++        }
+         if (!(loadCaught || seekCaught != null))
+           return false;
+         if (isSeeking && desiredSeek != -1 && isPlaying && playDuration > 0) {
+@@ -637,6 +702,10 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+         break;
+       }
+       case MotionEvent.ACTION_CANCEL: {
++        if (transcribeCaught) {
++          transcribeCaught = false;
++          return true;
++        }
+         if (!(loadCaught || seekCaught != null))
+           return false;
+         dropSeek();
+@@ -645,11 +714,12 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+       }
+     }
+ 
+-    return loadCaught || seekCaught != null;
++    return transcribeCaught || loadCaught || seekCaught != null;
+   }
+ 
+   public void clearTouch () {
+     loadCaught = false;
++    transcribeCaught = false;
+   }
+ 
+   // private static final boolean USE_ROUND_SMOOTHING = false;
+@@ -775,6 +845,17 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
+         int textX = startX + previewSize + getPreviewOffset() + waveform.getWidth() + Screen.dp(12f);
+         trimmedSubtitle.draw(c, textX, textX + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(18f), null, alpha);
+       }
++      if (hasTranscribeButton() && message != null) {
++        int btnLeft = startX + previewSize + getPreviewOffset() + waveform.getWidth() + Screen.dp(12f) + (int) sizeWidth + MokoVoiceTranscription.getButtonMarginStart();
++        int btnWidth = MokoVoiceTranscription.getButtonWidth();
++        int btnHeight = MokoVoiceTranscription.getButtonHeight();
++        int btnTop = cy - btnHeight / 2;
++        transcribeBtnRect.set(btnLeft, btnTop, btnLeft + btnWidth, btnTop + btnHeight);
++        int state = MokoVoiceTranscription.getButtonState(message.chatId, message.id, voice.speechRecognitionResult);
++        MokoVoiceTranscription.drawButton(view, c, btnLeft, btnTop, btnLeft + btnWidth, btnTop + btnHeight, state, transcribeExpandFactor, align, false, 0, 0, alpha);
++      } else {
++        transcribeBtnRect.setEmpty();
++      }
+     }
+   }
+ 
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessageFile.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessageFile.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessageFile.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessageFile.java
+@@ -58,6 +58,8 @@ import me.vkryl.android.animator.VariableFloat;
+ import me.vkryl.core.BitwiseUtils;
+ import me.vkryl.core.ColorUtils;
+ import me.vkryl.core.MathUtils;
++import me.vkryl.core.StringUtils;
++import dev.mokogram.MokoVoiceTranscription;
+ import tgx.td.Td;
+ import tgx.td.TdConstants;
+ 
+@@ -77,6 +79,12 @@ public class TGMessageFile extends TGMessage {
+     private TdApi.FormattedText effectiveCaption;
+     public final ReplaceAnimator<TextWrapper> caption;
+     private TextWrapper captionWrapper;
++    private String effectiveTranscript;
++    public final ReplaceAnimator<TextWrapper> transcript;
++    private TextWrapper transcriptWrapper;
++    private TextWrapper renderedTranscript;
++    private float transcriptExpandFactor;
++    private FactorAnimator transcriptAnimator;
+     private final BlockSwitches blockSwitches = new BlockSwitches(new BlockSwitchListener() {
+       @Override
+       protected boolean hasContentBelow () {
+@@ -106,7 +114,17 @@ public class TGMessageFile extends TGMessage {
+         files.measure(needAnimateChanges());
+         invalidate();
+       }, AnimatorUtils.DECELERATE_INTERPOLATOR, TEXT_CROSS_FADE_DURATION_MS);
++      this.transcript = new ReplaceAnimator<>(animator -> {
++        files.measure(needAnimateChanges());
++        invalidate();
++      }, AnimatorUtils.DECELERATE_INTERPOLATOR, TEXT_CROSS_FADE_DURATION_MS);
++      if (component.isVoice()) {
++        component.setOnTranscriptionChanged(() -> {
++          updateTranscript(true);
++        });
++      }
+       updateCaption(false);
++      updateTranscript(false);
+     }
+ 
+     public boolean hasTextMedia () {
+@@ -127,6 +145,95 @@ public class TGMessageFile extends TGMessage {
+       return !Td.isEmpty(effectiveCaption);
+     }
+ 
++    private boolean hasTranscript () {
++      return renderedTranscript != null && transcriptExpandFactor > 0f;
++    }
++
++    private int getTranscriptIndent () {
++      return useBubbles() ? 0 : Screen.dp(10f);
++    }
++
++    private int getTranscriptWidth () {
++      return hasTranscript() ? Math.round((renderedTranscript.getWidth() + getTranscriptIndent()) * transcriptExpandFactor) : 0;
++    }
++
++    private int getTranscriptHeightBlock () {
++      return hasTranscript() ? Math.round((Screen.dp(TRANSCRIPT_MARGIN) + renderedTranscript.getHeight()) * transcriptExpandFactor) : 0;
++    }
++
++    private void setTranscriptExpandFactor (float factor) {
++      if (this.transcriptExpandFactor != factor) {
++        this.transcriptExpandFactor = factor;
++        component.setTranscribeExpandFactor(factor);
++        files.measure(false);
++        if (rebuildContentDimensions()) {
++          requestLayout();
++        } else {
++          invalidate();
++        }
++      }
++    }
++
++    private boolean updateTranscript (boolean animated) {
++      if (!component.isVoice()) {
++        return false;
++      }
++      String text = MokoVoiceTranscription.getDisplayText(getChatId(), messageId, component.getSpeechRecognitionResult());
++      if (!StringUtils.equalsOrBothEmpty(this.effectiveTranscript, text)) {
++        this.effectiveTranscript = StringUtils.isEmpty(text) ? null : text;
++        TextWrapper wrapper;
++        if (!StringUtils.isEmpty(text)) {
++          wrapper = new TextWrapper(text, getTextStyleProvider(), getTextColorSet())
++            .setClickCallback(clickCallback());
++          wrapper.setViewProvider(currentViews);
++          int maxWidth = getContentMaxWidth();
++          if (maxWidth > 0) {
++            wrapper.prepare(Math.max(1, maxWidth - getTranscriptIndent()));
++          }
++          this.renderedTranscript = wrapper;
++        } else {
++          wrapper = null;
++        }
++        this.transcript.replace(this.transcriptWrapper = wrapper, animated);
++        float targetFactor = wrapper != null ? 1f : 0f;
++        if (animated && hasAnyTargetToInvalidate()) {
++          if (transcriptAnimator == null) {
++            transcriptAnimator = new FactorAnimator(0, new FactorAnimator.Target() {
++              @Override
++              public void onFactorChanged (int id, float factor, float fraction, FactorAnimator callee) {
++                setTranscriptExpandFactor(factor);
++              }
++
++              @Override
++              public void onFactorChangeFinished (int id, float finalFactor, FactorAnimator callee) {
++                if (finalFactor == 0f && transcriptWrapper == null) {
++                  renderedTranscript = null;
++                }
++              }
++            }, AnimatorUtils.DECELERATE_INTERPOLATOR, 220l, this.transcriptExpandFactor);
++          }
++          transcriptAnimator.animateTo(targetFactor);
++        } else {
++          if (transcriptAnimator != null) {
++            transcriptAnimator.forceFactor(targetFactor);
++          }
++          this.transcriptExpandFactor = targetFactor;
++          component.setTranscribeExpandFactor(targetFactor);
++          if (targetFactor == 0f) {
++            this.renderedTranscript = null;
++          }
++          files.measure(false);
++          if (rebuildContentDimensions()) {
++            requestLayout();
++          } else {
++            invalidate();
++          }
++        }
++        return true;
++      }
++      return false;
++    }
++
+     private boolean updateCaption (boolean animated) {
+       return updateCaption(animated, false);
+     }
+@@ -179,12 +286,12 @@ public class TGMessageFile extends TGMessage {
+ 
+     @Override
+     public int getWidth () {
+-      return Math.max(component.getWidth(), hasCaption() ? captionWrapper.getWidth() : 0);
++      return Math.max(Math.max(component.getWidth(), getTranscriptWidth()), hasCaption() ? captionWrapper.getWidth() : 0);
+     }
+ 
+     @Override
+     public int getHeight () {
+-      return component.getHeight() + (hasCaption() ? Screen.dp(TEXT_MARGIN) + captionWrapper.getHeight() : 0);
++      return component.getHeight() + getTranscriptHeightBlock() + (hasCaption() ? Screen.dp(TEXT_MARGIN) + captionWrapper.getHeight() : 0);
+     }
+ 
+     // Animation
+@@ -198,6 +305,11 @@ public class TGMessageFile extends TGMessage {
+           return BOTTOM_LINE_EXPAND_HEIGHT;
+         }
+         return captionWrapper.getLastLineWidth();
++      } else if (transcriptWrapper != null) {
++        if (transcriptWrapper.getLastLineIsRtl() != Lang.rtl()) {
++          return BOTTOM_LINE_EXPAND_HEIGHT;
++        }
++        return transcriptWrapper.getLastLineWidth() + getTranscriptIndent();
+       } else {
+         return component.getLastLineWidth();
+       }
+@@ -473,7 +585,11 @@ public class TGMessageFile extends TGMessage {
+             component.setVoice(voiceNote.voiceNote, getMessage(messageId), manager);
+           } else {
+             newComponent = new FileComponent(this, message, voiceNote.voiceNote, message, manager);
++            newComponent.setOnTranscriptionChanged(() -> {
++              file.updateTranscript(true);
++            });
+           }
++          file.updateTranscript(needAnimateChanges());
+           result |= FLAG_CHANGED_CONTENT_RECEIVERS | FLAG_CHANGED_LAYOUT;
+           break;
+         }
+@@ -549,6 +665,11 @@ public class TGMessageFile extends TGMessage {
+   protected void buildContent (int maxWidth) {
+     for (ListAnimator.Entry<CaptionedFile> entry : files) {
+       entry.item.component.buildLayout(maxWidth);
++      int transcriptMaxWidth = Math.max(1, maxWidth - entry.item.getTranscriptIndent());
++      for (ListAnimator.Entry<TextWrapper> tr : entry.item.transcript) {
++        tr.item.prepare(transcriptMaxWidth);
++      }
++      entry.item.transcript.measure(false);
+       for (ListAnimator.Entry<TextWrapper> caption : entry.item.caption) {
+         caption.item.prepare(maxWidth);
+       }
+@@ -561,6 +682,7 @@ public class TGMessageFile extends TGMessage {
+   protected void onMessageContainerDestroyed () {
+     for (CaptionedFile file : filesList) {
+       file.component.performDestroy();
++      file.transcript.clear(false);
+       file.caption.clear(false);
+     }
+   }
+@@ -620,12 +742,34 @@ public class TGMessageFile extends TGMessage {
+       }
+       int contentStartY = Math.round(rectF.top + entry.getSpacingStart());
+       entry.item.component.draw(view, c, startX, contentStartY, previewReceiver, imageReceiver, backgroundColor, useBubbles() ? ColorUtils.compositeColor(contentReplaceColor, pressColor) : contentReplaceColor, entry.getVisibility(), entry.item.getCheckFactor());
++      if (entry.item.renderedTranscript != null && entry.item.transcriptExpandFactor > 0f) {
++        TextWrapper tr = entry.item.renderedTranscript;
++        float expand = entry.item.transcriptExpandFactor;
++        int trTop = contentStartY + entry.item.component.getHeight() + Math.round(Screen.dp(TRANSCRIPT_MARGIN) * expand);
++        int visibleHeight = Math.round(tr.getHeight() * expand);
++        int slideY = -Math.round(Screen.dp(6f) * (1f - expand));
++        float trAlpha = entry.getVisibility() * expand;
++        int trSave = Views.save(c);
++        c.clipRect(startX - Screen.dp(2f), trTop - Screen.dp(6f), startX + Math.max(getContentWidth(), tr.getWidth() + entry.item.getTranscriptIndent()) + Screen.dp(4f), trTop + visibleHeight + Screen.dp(2f));
++        if (useBubbles()) {
++          int right = startX + getContentWidth();
++          MokoVoiceTranscription.drawBubbleDivider(c, startX, right, trTop - Screen.dp(5f), isOutgoingBubble(), trAlpha);
++          tr.draw(c, startX, right, 0, trTop + slideY, null, trAlpha, view.getTextMediaReceiver());
++        } else {
++          int indent = entry.item.getTranscriptIndent();
++          int textLeft = startX + indent;
++          MokoVoiceTranscription.drawBubblelessAccentBar(c, startX, trTop + Screen.dp(2f), trTop + visibleHeight - Screen.dp(2f), isOutgoingBubble(), trAlpha);
++          tr.draw(c, textLeft, textLeft + tr.getWidth(), 0, trTop + slideY, null, trAlpha, view.getTextMediaReceiver());
++        }
++        Views.restore(c, trSave);
++      }
++      int captionTopOffset = entry.item.getTranscriptHeightBlock();
+       for (ListAnimator.Entry<TextWrapper> caption : entry.item.caption) {
+         int right = useBubbles() ? startX + getContentWidth() : startX + Math.max(entry.item.component.getWidth(), caption.item.getWidth());
+         caption.item.setCodeBlockEnd(useBubbles() ?
+           getActualRightContentEdge() - getBubblePaddingRight() :
+           Text.NO_CODE_BLOCK_END);
+-        caption.item.draw(c, startX, right, 0, contentStartY + entry.item.component.getHeight() + Screen.dp(TEXT_MARGIN), null, entry.getVisibility() * caption.getVisibility() * alpha, view.getTextMediaReceiver());
++        caption.item.draw(c, startX, right, 0, contentStartY + entry.item.component.getHeight() + captionTopOffset + Screen.dp(TEXT_MARGIN), null, entry.getVisibility() * caption.getVisibility() * alpha, view.getTextMediaReceiver());
+       }
+     }
+     if (clip) {
+@@ -633,6 +777,7 @@ public class TGMessageFile extends TGMessage {
+     }
+   }
+ 
++  private static final float TRANSCRIPT_MARGIN = 9f;
+   private static final float TEXT_MARGIN = 10f;
+   private static final float SPACING = 3.5f;
+ 
+@@ -791,6 +936,11 @@ public class TGMessageFile extends TGMessage {
+   public boolean onTouchEvent (MessageView view, MotionEvent e) {
+     boolean res = super.onTouchEvent(view, e);
+     for (CaptionedFile file : filesList) {
++      for (ListAnimator.Entry<TextWrapper> tr : file.transcript) {
++        if (tr.item.onTouchEvent(view, e)) {
++          res = true;
++        }
++      }
+       for (ListAnimator.Entry<TextWrapper> caption : file.caption) {
+         if (caption.item.onTouchEvent(view, e)) {
+           res = true;
+@@ -808,6 +958,11 @@ public class TGMessageFile extends TGMessage {
+     boolean res = super.performLongPress(view, x, y);
+     for (ListAnimator.Entry<CaptionedFile> entry : files) {
+       entry.item.component.clearTouch();
++      for (ListAnimator.Entry<TextWrapper> tr : entry.item.transcript) {
++        if (tr.item.performLongPress(view)) {
++          res = true;
++        }
++      }
+       for (ListAnimator.Entry<TextWrapper> caption : entry.item.caption) {
+         if (caption.item.performLongPress(view)) {
+           res = true;
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java b/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/TGMessageVideo.java
+@@ -23,8 +23,11 @@ import android.view.View;
+ import android.view.animation.Interpolator;
+ 
+ import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import androidx.recyclerview.widget.RecyclerView;
+ 
++import dev.mokogram.MokoVoiceTranscription;
++
+ import org.drinkless.tdlib.TdApi;
+ import org.thunderdog.challegram.BaseActivity;
+ import org.thunderdog.challegram.R;
+@@ -55,6 +58,7 @@ import org.thunderdog.challegram.tool.UI;
+ import org.thunderdog.challegram.tool.Views;
+ import org.thunderdog.challegram.ui.MessagesController;
+ import org.thunderdog.challegram.unsorted.Settings;
++import org.thunderdog.challegram.util.text.TextWrapper;
+ import org.thunderdog.challegram.widget.FileProgressComponent;
+ 
+ import java.io.File;
+@@ -87,6 +91,16 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+   private String durationStr;
+   private float durationWidth;
+ 
++  private static final int ANIMATOR_TRANSCRIPT = 2;
++  private @Nullable String effectiveTranscript;
++  private @Nullable TextWrapper transcriptWrapper;
++  private @Nullable TextWrapper renderedTranscript;
++  private float transcriptExpandFactor;
++  private @Nullable FactorAnimator transcriptAnimator;
++  private final RectF transcribeBtnRect = new RectF();
++  private boolean transcribeCaught;
++  private int lastBuildMaxWidth;
++
+   public TGMessageVideo (MessagesManager context, TdApi.Message msg, TdApi.VideoNote videoNote, boolean isViewed) {
+     super(context, msg);
+     setVideoNote(videoNote);
+@@ -95,6 +109,8 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+ 
+   private void setVideoNote (TdApi.VideoNote videoNote) {
+     this.videoNote = videoNote;
++    MokoVoiceTranscription.onServerResultUpdated(getChatId(), getId(), videoNote.speechRecognitionResult);
++    updateTranscript(false);
+     this.fileProgress = new FileProgressComponent(context(), tdlib, TdlibFilesManager.DOWNLOAD_FLAG_VIDEO_NOTE, true, getChatId(), getId());
+     this.fileProgress.setSimpleListener(this);
+     this.fileProgress.setViewProvider(overlayViews);
+@@ -173,19 +189,90 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+   @Override
+   protected boolean updateMessageContent (TdApi.Message message, TdApi.MessageContent newContent, boolean isBottomMessage) {
+     setNotViewed(!((TdApi.MessageVideoNote) newContent).isViewed, true);
+-    if (TD.isSelfDestructTypeImmediately(message)) {
+-      if (newContent != null && newContent.getConstructor() == TdApi.MessageVideoNote.CONSTRUCTOR) {
+-        final var videoNote = ((TdApi.MessageVideoNote) newContent).videoNote;
+-        if (videoNote.minithumbnail != null) {
+-          this.miniThumbnail = new ImageFileLocal(videoNote.minithumbnail);
+-          invalidatePreviewReceiver();
+-        }
++    boolean transcriptChanged = false;
++    if (newContent != null && newContent.getConstructor() == TdApi.MessageVideoNote.CONSTRUCTOR) {
++      final var newVideoNote = ((TdApi.MessageVideoNote) newContent).videoNote;
++      if (this.videoNote != null && newVideoNote != null) {
++        this.videoNote.speechRecognitionResult = newVideoNote.speechRecognitionResult;
++        MokoVoiceTranscription.onServerResultUpdated(message.chatId, message.id, newVideoNote.speechRecognitionResult);
++        transcriptChanged = updateTranscript(needAnimateChanges());
++      }
++      if (TD.isSelfDestructTypeImmediately(message) && newVideoNote != null && newVideoNote.minithumbnail != null) {
++        this.miniThumbnail = new ImageFileLocal(newVideoNote.minithumbnail);
++        invalidatePreviewReceiver();
+       }
+     }
++    if (transcriptChanged) {
++      invalidateOverlay();
++      return true;
++    }
++    return false;
++  }
+ 
++  private boolean updateTranscript (boolean animated) {
++    TdApi.SpeechRecognitionResult result = videoNote != null ? videoNote.speechRecognitionResult : null;
++    String text = MokoVoiceTranscription.getDisplayText(getChatId(), getId(), result);
++    if (!StringUtils.equalsOrBothEmpty(this.effectiveTranscript, text)) {
++      this.effectiveTranscript = StringUtils.isEmpty(text) ? null : text;
++      if (!StringUtils.isEmpty(text)) {
++        TextWrapper wrapper = new TextWrapper(text, getTextStyleProvider(), getTextColorSet())
++          .setClickCallback(clickCallback());
++        wrapper.setViewProvider(currentViews);
++        int maxW = computeTranscriptMaxWidth();
++        if (maxW > 0) {
++          wrapper.prepare(maxW);
++        }
++        this.transcriptWrapper = wrapper;
++        this.renderedTranscript = wrapper;
++      } else {
++        this.transcriptWrapper = null;
++      }
++      float targetFactor = this.transcriptWrapper != null ? 1f : 0f;
++      if (animated && (overlayViews.hasAnyTargetToInvalidate() || hasAnyTargetToInvalidate())) {
++        if (transcriptAnimator == null) {
++          transcriptAnimator = new FactorAnimator(ANIMATOR_TRANSCRIPT, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 220l, this.transcriptExpandFactor);
++        }
++        transcriptAnimator.animateTo(targetFactor);
++      } else {
++        if (transcriptAnimator != null) {
++          transcriptAnimator.forceFactor(targetFactor);
++        }
++        this.transcriptExpandFactor = targetFactor;
++        if (targetFactor == 0f) {
++          this.renderedTranscript = null;
++        }
++        if (isLayoutBuilt()) {
++          if (rebuildContentDimensions()) {
++            requestLayout();
++          }
++          invalidateOverlay();
++          invalidate();
++        }
++      }
++      return true;
++    }
+     return false;
+   }
+ 
++  private int computeTranscriptMaxWidth () {
++    int base = lastBuildMaxWidth > 0 ? lastBuildMaxWidth : getContentMaxWidth();
++    if (base <= 0) {
++      base = TGMessage.getEstimatedContentMaxWidth();
++    }
++    int capped = Math.min(base, Screen.dp(300f));
++    return Math.max(1, capped - (useBubbles() ? Screen.dp(24f) : Screen.dp(10f)));
++  }
++
++  private int getTranscriptExtraHeight () {
++    if (renderedTranscript == null || transcriptExpandFactor <= 0f) {
++      return 0;
++    }
++    int full = useBubbles()
++      ? Screen.dp(6f) + renderedTranscript.getHeight() + Screen.dp(16f)
++      : Screen.dp(8f) + renderedTranscript.getHeight();
++    return Math.round(full * transcriptExpandFactor);
++  }
++
+   @Override
+   protected void onMessageContentOpened (long messageId) {
+     setNotViewed(false, true);
+@@ -246,6 +333,19 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+         setUnmuteFactor(factor);
+         break;
+       }
++      case ANIMATOR_TRANSCRIPT: {
++        if (this.transcriptExpandFactor != factor) {
++          this.transcriptExpandFactor = factor;
++          if (isLayoutBuilt()) {
++            if (rebuildContentDimensions()) {
++              requestLayout();
++            }
++            invalidateOverlay();
++            invalidate();
++          }
++        }
++        break;
++      }
+       case FULL_SIZE_ANIMATOR_ID: {
+         videoSize = MathUtils.fromTo(videoSmallSize, videoFullSize, isFullSizeAnimator.getFloatValue());
+         if (isLayoutBuilt()) {
+@@ -277,6 +377,10 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+   protected void onChildFactorChangeFinished (int id, float finalFactor, FactorAnimator callee) {
+     if (id ==  FULL_SIZE_ANIMATOR_ID) {
+       fullSizeAnimatorDuration = RESIZE_DEFAULT_DURATION;
++    } else if (id == ANIMATOR_TRANSCRIPT) {
++      if (finalFactor == 0f && transcriptWrapper == null) {
++        renderedTranscript = null;
++      }
+     }
+   }
+ 
+@@ -407,9 +511,18 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+ 
+   @Override
+   protected void buildContent (int maxWidth) {
++    lastBuildMaxWidth = maxWidth;
+     videoSmallSize = Math.min(Screen.dp(200f), maxWidth);
+     videoFullSize = getVideoSize();
+     videoSize = MathUtils.fromTo(videoSmallSize, videoFullSize, isFullSizeAnimator.getFloatValue());
++    if (renderedTranscript != null) {
++      renderedTranscript.prepare(computeTranscriptMaxWidth());
++    }
++  }
++
++  @Override
++  public int computeHeight () {
++    return super.computeHeight() + getTranscriptExtraHeight();
+   }
+ 
+   public static int getVideoSize () {
+@@ -623,10 +736,102 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
+         Views.restore(c, restoreToCount);
+       }
+     }
++
++    TdApi.SpeechRecognitionResult speechResult = videoNote != null ? videoNote.speechRecognitionResult : null;
++    if (MokoVoiceTranscription.canShowButton(tdlib, getMessage(), speechResult)) {
++      int btnW = MokoVoiceTranscription.getButtonWidth();
++      int btnH = MokoVoiceTranscription.getButtonHeight();
++      int btnLeft = Math.min(width - btnW - Screen.dp(6f), receiver.getRight() - btnW + Screen.dp(8f));
++      int btnTop = useBubbles
++        ? receiver.getBottom() - getBubbleTimePartHeight() - btnH - Screen.dp(12f)
++        : receiver.getBottom() - btnH - Screen.dp(4f);
++      transcribeBtnRect.set(btnLeft, btnTop, btnLeft + btnW, btnTop + btnH);
++      int state = MokoVoiceTranscription.getButtonState(getChatId(), getId(), speechResult);
++      MokoVoiceTranscription.drawButton(view, c, btnLeft, btnTop, btnLeft + btnW, btnTop + btnH, state, transcriptExpandFactor, isOutgoingBubble(), useBubbles, useBubbles ? getBubbleTimeColor() : 0, useBubbles ? getBubbleTimeTextColor() : 0, 1f);
++    } else {
++      transcribeBtnRect.setEmpty();
++    }
++
++    if (renderedTranscript != null && transcriptExpandFactor > 0f) {
++      float expand = transcriptExpandFactor;
++      int slideY = -Math.round(Screen.dp(6f) * (1f - expand));
++      if (useBubbles) {
++        int padH = Screen.dp(12f);
++        int padV = Screen.dp(8f);
++        int cardW = renderedTranscript.getWidth() + padH * 2;
++        int fullCardH = renderedTranscript.getHeight() + padV * 2;
++        int cardH = Math.max(Screen.dp(8f), Math.round(fullCardH * expand));
++        int reactionsExtra = (useReactionBubbles() && messageReactions.getVisibility() > 0f)
++          ? Math.round(messageReactions.getAnimatedHeight() + xReactionBubblePaddingTop * messageReactions.getVisibility())
++          : 0;
++        int cardTop = getBottomContentEdge() + reactionsExtra + Math.round(Screen.dp(6f) * expand);
++        int cardLeft = isOutgoingBubble()
++          ? Math.max(Screen.dp(12f), getActualRightContentEdge() - cardW)
++          : getActualLeftContentEdge();
++        int trSave = Views.save(c);
++        c.clipRect(cardLeft - Screen.dp(2f), cardTop - Screen.dp(2f), cardLeft + cardW + Screen.dp(2f), cardTop + cardH + Screen.dp(2f));
++        MokoVoiceTranscription.drawRoundTranscriptCard(c, cardLeft, cardTop, cardLeft + cardW, cardTop + cardH, isOutgoingBubble(), getOutlineColor(), expand);
++        renderedTranscript.draw(c, cardLeft + padH, cardLeft + padH + renderedTranscript.getWidth(), 0, cardTop + padV + slideY, null, expand, view.getTextMediaReceiver());
++        Views.restore(c, trSave);
++      } else {
++        int textTop = startY + videoSize + Math.round(Screen.dp(8f) * expand);
++        int visibleHeight = Math.round(renderedTranscript.getHeight() * expand);
++        int textLeft = startX + Screen.dp(10f);
++        int trSave = Views.save(c);
++        c.clipRect(startX - Screen.dp(2f), textTop - Screen.dp(2f), textLeft + renderedTranscript.getWidth() + Screen.dp(4f), textTop + visibleHeight + Screen.dp(2f));
++        MokoVoiceTranscription.drawBubblelessAccentBar(c, startX, textTop + Screen.dp(2f), textTop + visibleHeight - Screen.dp(2f), isOutgoingBubble(), expand);
++        renderedTranscript.draw(c, textLeft, textLeft + renderedTranscript.getWidth(), 0, textTop + slideY, null, expand, view.getTextMediaReceiver());
++        Views.restore(c, trSave);
++      }
++    }
+   }
+ 
+   @Override
+   public boolean onTouchEvent (MessageView view, MotionEvent e) {
++    if (!transcribeBtnRect.isEmpty()) {
++      float x = e.getX();
++      float y = e.getY();
++      int pad = Screen.dp(8f);
++      switch (e.getAction()) {
++        case MotionEvent.ACTION_DOWN:
++          if (x >= transcribeBtnRect.left - pad && x <= transcribeBtnRect.right + pad &&
++              y >= transcribeBtnRect.top - pad && y <= transcribeBtnRect.bottom + pad) {
++            transcribeCaught = true;
++            return true;
++          }
++          break;
++        case MotionEvent.ACTION_MOVE:
++          if (transcribeCaught) {
++            if (x < transcribeBtnRect.left - pad * 2 || x > transcribeBtnRect.right + pad * 2 ||
++                y < transcribeBtnRect.top - pad * 2 || y > transcribeBtnRect.bottom + pad * 2) {
++              transcribeCaught = false;
++            }
++            return transcribeCaught;
++          }
++          break;
++        case MotionEvent.ACTION_UP:
++          if (transcribeCaught) {
++            transcribeCaught = false;
++            performClickSoundFeedback();
++            TdApi.SpeechRecognitionResult speechResult = videoNote != null ? videoNote.speechRecognitionResult : null;
++            MokoVoiceTranscription.onButtonClick(tdlib, getChatId(), getId(), speechResult, () -> {
++              updateTranscript(true);
++              invalidateOverlay();
++            });
++            return true;
++          }
++          break;
++        case MotionEvent.ACTION_CANCEL:
++          if (transcribeCaught) {
++            transcribeCaught = false;
++            return true;
++          }
++          break;
++      }
++    }
++    if (transcriptWrapper != null && transcriptWrapper.onTouchEvent(view, e)) {
++      return true;
++    }
+     return super.onTouchEvent(view, e) || fileProgress.onTouchEvent(view, e);
+   }
+ 
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+@@ -10147,7 +10147,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
+ 
+   @TdlibThread
+   private void updateSpeechRecognitionTrial (TdApi.UpdateSpeechRecognitionTrial update) {
+-    // TODO
++    dev.mokogram.MokoVoiceTranscription.onTrialUpdate(id(), update.leftCount);
+   }
+ 
+   @TdlibThread

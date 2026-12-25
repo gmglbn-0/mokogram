@@ -160,4 +160,9 @@
     <string name="moko_channel_bar_reset_done">Channel bottom bar settings reset</string>
     <string name="moko_reply_in_another_chat">Reply in another chat</string>
     <string name="moko_reply_to_chat_title">Reply to…</string>
+    <string name="moko_transcribe_pending">Transcribing…</string>
+    <string name="moko_transcribe_empty">No speech detected</string>
+    <string name="moko_transcribe_too_long">Voice message is too long to transcribe</string>
+    <string name="moko_transcribe_premium_required">Telegram Premium is required for transcription</string>
+    <string name="moko_transcribe_error">Failed to transcribe</string>
 </resources>
