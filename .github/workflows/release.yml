@@ -106,24 +106,41 @@ jobs:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           GRADLE_OPTS: -Dorg.gradle.java.installations.paths=${{ steps.jdk25.outputs.path }},${{ steps.jdk21.outputs.path }}
         run: |
           set -euo pipefail
           KEYSTORE_LINE=""
+          GOOGLE_SERVICES_LINE=""
           BUILD_VARIANT="Debug"
           BUILD_DIR="debug"
 
           if [ -n "${KEYSTORE_BASE64:-}" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$WORKTREE/release.jks"
-            KEYSTORE_LINE="keystore.file=$WORKTREE/release.jks"
+            cat > "$WORKTREE/keystore.properties" <<KSEOF
+          keystore.file=$WORKTREE/release.jks
+          keystore.password=${KEYSTORE_PASSWORD}
+          key.alias=${KEY_ALIAS:-mokogram}
+          key.password=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+          KSEOF
+            KEYSTORE_LINE="keystore.file=$WORKTREE/keystore.properties"
             BUILD_VARIANT="Release"
             BUILD_DIR="release"
+          fi
+
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > "$WORKTREE/google-services.json"
+            GOOGLE_SERVICES_LINE="google_services.file=$WORKTREE/google-services.json"
           fi
 
           cat > "$WORKTREE/local.properties" <<EOF
           sdk.dir=$ANDROID_HOME
           rust.dir=$HOME/.rustup
           $KEYSTORE_LINE
+          $GOOGLE_SERVICES_LINE
           app.id=dev.mokogram.app
           app.name=Mokogram
           telegram.api_id=${TELEGRAM_API_ID:-94575}

@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 02:40:41 +0400
+Subject: misc: avoid EXPERIMENTAL_BUILD_DETECTED error when Firebase Messaging is disabled
+
+---
+ .../java/org/thunderdog/challegram/telegram/TdlibManager.java   | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java
+@@ -1901,7 +1901,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
+       return;
+     }
+     if (!BuildConfig.FIREBASE_MESSAGING_ENABLED) {
+-      setTokenState(TokenState.ERROR, EXPERIMENTAL_BUILD_ERROR, null);
++      setTokenState(TokenState.NONE, null, null);
+       if (after != null) {
+         after.runWithBool(false);
+       }

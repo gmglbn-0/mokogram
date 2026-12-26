@@ -28,3 +28,4 @@ feature/channel-bottom-bar.patch
 feature/reply-in-another-chat.patch
 feature/voice-transcription.patch
 feature/local-whisper.patch
+misc/no-fcm-experimental-error.patch
