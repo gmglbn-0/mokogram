@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import lockfile from 'proper-lockfile'
+import { rootDir } from './config.js'
 import { extractWorktreeArg, step } from './lib.js'
 
 const { worktreeDir, rest: args } = extractWorktreeArg(process.argv.slice(2))
@@ -24,9 +25,19 @@ const release = await lockfile.lock(worktreeDir, {
   retries: { forever: true, minTimeout: 200, maxTimeout: 1000 },
 })
 
+const hasMokoRevisionArg = args.some(arg => arg.startsWith('-Pmoko.revision='))
+const mokoRevisionFile = join(rootDir, 'moko-revision')
+const gradleArgs = [...args]
+if (!hasMokoRevisionArg && existsSync(mokoRevisionFile)) {
+  const mokoRevision = readFileSync(mokoRevisionFile, 'utf8').trim()
+  if (/^\d+$/.test(mokoRevision)) {
+    gradleArgs.push(`-Pmoko.revision=${mokoRevision}`)
+  }
+}
+
 const isWindows = process.platform === 'win32'
 const command = isWindows ? 'gradlew.bat' : './gradlew'
-const child = spawn(command, args, { cwd: worktreeDir, stdio: 'inherit', shell: isWindows })
+const child = spawn(command, gradleArgs, { cwd: worktreeDir, stdio: 'inherit', shell: isWindows })
 
 process.on('SIGINT', () => {})
 process.on('SIGTERM', () => child.kill('SIGTERM'))

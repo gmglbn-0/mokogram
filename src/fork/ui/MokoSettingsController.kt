@@ -13,20 +13,23 @@ import org.thunderdog.challegram.component.base.SettingView
 import org.thunderdog.challegram.core.Lang
 import org.thunderdog.challegram.telegram.Tdlib
 import org.thunderdog.challegram.telegram.TdlibUi
+import org.thunderdog.challegram.tool.Strings
 import org.thunderdog.challegram.tool.UI
 import org.thunderdog.challegram.ui.ListItem
 import org.thunderdog.challegram.ui.RecyclerViewController
 import org.thunderdog.challegram.ui.SettingsAdapter
 import org.thunderdog.challegram.unsorted.Settings
+import org.thunderdog.challegram.util.AppUpdater
 import org.thunderdog.challegram.v.CustomRecyclerView
 
 /**
  * Category Hub for Mokogram settings.
  */
 class MokoSettingsController(context: Context, tdlib: Tdlib) :
-  RecyclerViewController<Void>(context, tdlib), View.OnClickListener {
+  RecyclerViewController<Void>(context, tdlib), View.OnClickListener, AppUpdater.Listener {
 
   private lateinit var adapter: SettingsAdapter
+  private var manualUpdateCheck = false
 
   override fun getId(): Int = R.id.moko_controller_settings
 
@@ -43,6 +46,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_cat_notifications_network -> view.setData(buildNotificationsNetworkSummary())
           R.id.moko_btn_downloads -> view.setData(Lang.getString(R.string.moko_downloads_desc))
           R.id.moko_btn_about -> view.setData("v${resolveInstalledVersionName()} · ${MokoConfig.APP_ID}")
+          R.id.moko_btn_check_updates -> bindUpdateRow(view, isUpdate)
           R.id.moko_btn_github -> view.setData(MokoConfig.GITHUB_REPO)
         }
       }
@@ -71,6 +75,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_SHADOW_TOP),
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_about, R.drawable.moko_ic_logo_24, R.string.moko_about_version),
       ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_check_updates, R.drawable.baseline_system_update_24, R.string.CheckForUpdates),
+      ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_github, R.drawable.baseline_github_24, R.string.moko_about_github),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_reset, R.drawable.baseline_undo_24, R.string.moko_reset_prefs),
@@ -79,6 +85,12 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
 
     adapter.setItems(items, false)
     recyclerView.adapter = adapter
+    context().appUpdater().addListener(this)
+  }
+
+  override fun destroy() {
+    super.destroy()
+    context().appUpdater().removeListener(this)
   }
 
   override fun onFocus() {
@@ -115,6 +127,17 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       R.id.moko_btn_downloads -> {
         navigateTo(MokoDownloadsController(context, tdlib))
       }
+      R.id.moko_btn_check_updates -> {
+        val updater = context().appUpdater()
+        when (updater.state()) {
+          AppUpdater.State.NONE -> {
+            manualUpdateCheck = true
+            updater.checkForUpdates()
+          }
+          AppUpdater.State.AVAILABLE -> updater.downloadUpdate()
+          AppUpdater.State.READY_TO_INSTALL -> updater.installUpdate()
+        }
+      }
       R.id.moko_btn_github -> {
         tdlib.ui().openUrl(this, MokoConfig.GITHUB_URL, TdlibUi.UrlOpenParameters().disableInstantView())
       }
@@ -122,6 +145,68 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
         showResetConfirmation()
       }
     }
+  }
+
+  private fun bindUpdateRow(view: SettingView, isUpdate: Boolean) {
+    val updater = context().appUpdater()
+    when (updater.state()) {
+      AppUpdater.State.NONE -> {
+        view.setEnabledAnimated(true, isUpdate)
+        view.setName(R.string.CheckForUpdates)
+        view.setData("@${BuildConfig.TELEGRAM_UPDATES_CHANNEL}")
+      }
+      AppUpdater.State.CHECKING -> {
+        view.setEnabledAnimated(false, isUpdate)
+        view.setName(R.string.CheckingForUpdates)
+        view.setData("@${BuildConfig.TELEGRAM_UPDATES_CHANNEL}")
+      }
+      AppUpdater.State.AVAILABLE -> {
+        view.setEnabledAnimated(true, isUpdate)
+        val version = updater.displayVersion()
+        val bytesToDownload = updater.totalBytesToDownload() - updater.bytesDownloaded()
+        view.setName(
+          if (bytesToDownload > 0) {
+            Lang.getStringBold(R.string.DownloadUpdateSize, Strings.buildSize(bytesToDownload))
+          } else {
+            Lang.getString(R.string.DownloadUpdate)
+          }
+        )
+        view.setData(if (!version.isNullOrEmpty()) "v$version" else "@${BuildConfig.TELEGRAM_UPDATES_CHANNEL}")
+      }
+      AppUpdater.State.DOWNLOADING -> {
+        view.setEnabledAnimated(false, isUpdate)
+        view.setName(Lang.getDownloadProgress(updater.bytesDownloaded(), updater.totalBytesToDownload(), true))
+        val version = updater.displayVersion()
+        view.setData(if (!version.isNullOrEmpty()) "v$version" else "@${BuildConfig.TELEGRAM_UPDATES_CHANNEL}")
+      }
+      AppUpdater.State.READY_TO_INSTALL -> {
+        view.setEnabledAnimated(true, isUpdate)
+        view.setName(R.string.InstallUpdate)
+        val version = updater.displayVersion()
+        view.setData(if (!version.isNullOrEmpty()) "v$version" else "@${BuildConfig.TELEGRAM_UPDATES_CHANNEL}")
+      }
+    }
+  }
+
+  override fun onAppUpdateStateChanged(state: Int, oldState: Int, isApk: Boolean) {
+    if (!::adapter.isInitialized) return
+    if (oldState == AppUpdater.State.CHECKING && state == AppUpdater.State.NONE) {
+      if (manualUpdateCheck) {
+        manualUpdateCheck = false
+        UI.showToast(R.string.moko_ota_up_to_date, 0)
+      }
+      runOnUiThread({ adapter.updateValuedSettingById(R.id.moko_btn_check_updates) }, 250)
+    } else {
+      if (state != AppUpdater.State.CHECKING) {
+        manualUpdateCheck = false
+      }
+      adapter.updateValuedSettingById(R.id.moko_btn_check_updates)
+    }
+  }
+
+  override fun onAppUpdateDownloadProgress(bytesDownloaded: Long, totalBytesToDownload: Long) {
+    if (!::adapter.isInitialized) return
+    adapter.updateValuedSettingById(R.id.moko_btn_check_updates)
   }
 
   private fun showResetConfirmation() {

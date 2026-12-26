@@ -1,0 +1,189 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 23:11:39 +0400
+Subject: feature: wire Mokogram versioning and Telegram channel OTA updates
+
+---
+ app/build.gradle.kts                          | 13 ++++++++---
+ .../thunderdog/challegram/telegram/Tdlib.java | 22 ++++++++++++-------
+ .../challegram/util/AppUpdater.java           |  5 +++--
+ buildSrc/src/main/kotlin/Config.kt            |  4 +++-
+ .../gradle/plugin/AppConfigurationPlugin.kt   |  3 +++
+ .../gradle/source/AppConfigurationSource.kt   | 15 +++++++++++++
+ 6 files changed, 48 insertions(+), 14 deletions(-)
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 0000000..0000000 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -488,7 +488,8 @@ android {
+     buildConfigString("TELEGRAM_API_HASH", config.telegramApiHash)
+ 
+     buildConfigString("TELEGRAM_RESOURCES_CHANNEL", Telegram.RESOURCES_CHANNEL)
+-    buildConfigString("TELEGRAM_UPDATES_CHANNEL", Telegram.UPDATES_CHANNEL)
++    buildConfigString("TELEGRAM_UPDATES_CHANNEL", config.updatesChannel)
++    buildConfigInt("MOKO_REVISION", config.mokoRevision)
+ 
+     buildConfigInt("EMOJI_VERSION", config.emojiVersion)
+     buildConfigString("EMOJI_BUILTIN_ID", Emoji.BUILTIN_ID)
+@@ -965,11 +966,17 @@ android {
+           ""
+         }
+ 
+-        val modifiedVersionCode = baseVersionCode * 1000 + flavorVersionCode
++        val mokoSuffix = if (config.mokoRevision > 0) {
++          "-moko.${config.mokoRevision}"
++        } else {
++          ""
++        }
++
++        val modifiedVersionCode = baseVersionCode * 100000 + config.mokoRevision * 1000 + flavorVersionCode
+         output.versionCode.set(modifiedVersionCode)
+ 
+         baseVersionName = output.versionName.get()
+-        val modifiedVersionName = "$baseVersionName.$baseVersionCode$flavorVersionNameSuffix$abiSuffix$buildTypeSuffix"
++        val modifiedVersionName = "$baseVersionName.$baseVersionCode$mokoSuffix$flavorVersionNameSuffix$abiSuffix$buildTypeSuffix"
+         output.versionName.set(modifiedVersionName)
+ 
+         val cleanVersionName = modifiedVersionName.replace(Regex("-arm(?=-|$)"), "")
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+@@ -11555,14 +11555,18 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
+         int buildNo = 0;
+         String version = null;
+         String commit = null;
+-        final String prefix = "Telegram-X-";
++        final String prefix = BuildConfig.PROJECT_NAME.replace(' ', '-') + "-";
+         if (!StringUtils.isEmpty(document.fileName) && document.fileName.startsWith(prefix)) {
+-          int i = document.fileName.indexOf('-', prefix.length());
+-          version = document.fileName.substring(prefix.length(), i == -1 ? document.fileName.length() : i);
+-          if (version.matches("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$")) {
+-            buildNo = StringUtils.parseInt(version.substring(version.lastIndexOf('.') + 1));
+-            if (buildNo > BuildConfig.ORIGINAL_VERSION_CODE) {
+-              ok = true;
++          if (BuildConfig.DEBUG || (!document.fileName.contains("-debug") && !document.fileName.contains("-unsigned"))) {
++            Matcher versionMatcher = Pattern.compile("^([0-9]+\\.[0-9]+\\.[0-9]+\\.([0-9]+)(?:-moko\\.([0-9]+))?)(?:-|$)").matcher(document.fileName.substring(prefix.length()));
++            if (versionMatcher.find()) {
++              version = versionMatcher.group(1);
++              buildNo = StringUtils.parseInt(versionMatcher.group(2));
++              int mokoRev = versionMatcher.group(3) != null ? StringUtils.parseInt(versionMatcher.group(3)) : 0;
++              if (buildNo > BuildConfig.ORIGINAL_VERSION_CODE ||
++                (buildNo == BuildConfig.ORIGINAL_VERSION_CODE && mokoRev > BuildConfig.MOKO_REVISION)) {
++                ok = true;
++              }
+             }
+           }
+         }
+@@ -11578,8 +11582,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
+           }
+         }
+         onDone.runWithData(ok ? new UpdateFileInfo(document, buildNo, version, commit) : null);
++      } else {
++        onDone.runWithData(null);
+       }
+-    }, query, BuildConfig.COMMIT_DATE);
++    }, query, 0);
+   }
+ 
+   public <T extends Settings.CloudSetting> void fetchCloudSettings (@NonNull RunnableData<List<T>> callback, String requiredHashtag, @NonNull Future<T> currentSettingProvider, @NonNull Future<T> builtinItemProvider, @NonNull WrapperProvider<T, TdApi.Message> instanceProvider) {
+diff --git a/app/src/main/java/org/thunderdog/challegram/util/AppUpdater.java b/app/src/main/java/org/thunderdog/challegram/util/AppUpdater.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/util/AppUpdater.java
++++ b/app/src/main/java/org/thunderdog/challegram/util/AppUpdater.java
+@@ -127,7 +127,7 @@ public class AppUpdater implements
+     this.context = context;
+     this.listeners = new ReferenceList<>();
+     AppUpdateManager appUpdateManager = null;
+-    if (AppInstallationUtil.allowInAppGooglePlayUpdates(context)) {
++    if ("org.thunderdog.challegram".equals(BuildConfig.APPLICATION_ID) && AppInstallationUtil.allowInAppGooglePlayUpdates(context)) {
+       try {
+         appUpdateManager = AppUpdateManagerFactory.create(context);
+       } catch (Throwable t) {
+@@ -379,7 +379,8 @@ public class AppUpdater implements
+               Strings.buildSize(bytesToDownload), displayVersion
+             ))
+             .item(new ViewController.OptionItem(R.id.btn_update, Lang.getString(R.string.DownloadUpdate), ViewController.OptionColor.BLUE, R.drawable.baseline_system_update_24));
+-          final String changesUrl = commit != null && !BuildConfig.COMMIT.equals(commit) ? BuildConfig.REMOTE_URL + "/compare/" + BuildConfig.COMMIT + "..." + commit : null;
++          final String repoBaseUrl = !StringUtils.isEmpty(BuildConfig.SOURCES_URL) ? BuildConfig.SOURCES_URL : BuildConfig.REMOTE_URL;
++          final String changesUrl = commit != null && !BuildConfig.COMMIT.equals(commit) ? repoBaseUrl + "/compare/" + BuildConfig.COMMIT + "..." + commit : null;
+           if (changesUrl != null) {
+             b.item(new ViewController.OptionItem(R.id.btn_sourceCode, Lang.getString(R.string.UpdateSourceChanges), ViewController.OptionColor.NORMAL, R.drawable.baseline_code_24));
+           }
+diff --git a/buildSrc/src/main/kotlin/Config.kt b/buildSrc/src/main/kotlin/Config.kt
+index 0000000..0000000 100644
+--- a/buildSrc/src/main/kotlin/Config.kt
++++ b/buildSrc/src/main/kotlin/Config.kt
+@@ -92,6 +92,8 @@ data class ApplicationConfig(
+ 
+   val applicationVersion: Int,
+   val majorVersion: Int,
++  val mokoRevision: Int,
++  val updatesChannel: String,
+ 
+   val isExperimentalBuild: Boolean,
+   val isHuaweiBuild: Boolean,
+@@ -323,7 +325,7 @@ object Telegram {
+   const val RESOURCES_CHANNEL = "Y2xvdWRfdGd4X2FuZHJvaWRfcmVzb3Vy"
+ 
+   // Channel where to look up for new apks
+-  const val UPDATES_CHANNEL = "tgx_log"
++  const val UPDATES_CHANNEL = "mokogramCI"
+ 
+   // Language pack on server. Do not change
+   const val LANGUAGE_PACK = "android_x"
+diff --git a/buildSrc/src/main/kotlin/tgx/gradle/plugin/AppConfigurationPlugin.kt b/buildSrc/src/main/kotlin/tgx/gradle/plugin/AppConfigurationPlugin.kt
+index 0000000..0000000 100644
+--- a/buildSrc/src/main/kotlin/tgx/gradle/plugin/AppConfigurationPlugin.kt
++++ b/buildSrc/src/main/kotlin/tgx/gradle/plugin/AppConfigurationPlugin.kt
+@@ -50,6 +50,9 @@ open class AppConfigurationPlugin : Plugin<Project> {
+       parameters.useLegacyFcmToken.set(
+         project.providers.gradleProperty("fcm.use_legacy_token")
+       )
++      parameters.mokoRevision.set(
++        project.providers.gradleProperty("moko.revision")
++      )
+     })
+ 
+     val useLegacyNdk = project.gradleFlag("useLegacyNdk")
+diff --git a/buildSrc/src/main/kotlin/tgx/gradle/source/AppConfigurationSource.kt b/buildSrc/src/main/kotlin/tgx/gradle/source/AppConfigurationSource.kt
+index 0000000..0000000 100644
+--- a/buildSrc/src/main/kotlin/tgx/gradle/source/AppConfigurationSource.kt
++++ b/buildSrc/src/main/kotlin/tgx/gradle/source/AppConfigurationSource.kt
+@@ -3,6 +3,7 @@ package tgx.gradle.source
+ import ApplicationConfig
+ import BuildVersions
+ import PullRequest
++import Telegram
+ import org.gradle.api.file.RegularFileProperty
+ import org.gradle.api.logging.Logging
+ import org.gradle.api.provider.Property
+@@ -27,6 +28,7 @@ abstract class AppConfigurationSource : ValueSource<ApplicationConfig, AppConfig
+     val properties: RegularFileProperty
+     val defaults: RegularFileProperty
+     val useLegacyFcmToken: Property<String>
++    val mokoRevision: Property<String>
+   }
+ 
+   override fun obtain(): ApplicationConfig {
+@@ -163,6 +165,19 @@ abstract class AppConfigurationSource : ValueSource<ApplicationConfig, AppConfig
+       build = BuildVersions(version),
+       majorVersion =
+         version.getOrThrow("version.major").toInt(),
++      mokoRevision =
++        (parameters.mokoRevision.orNull ?: properties.getProperty("moko.revision", "0"))
++          .trim()
++          .ifEmpty { "0" }
++          .toInt()
++          .also { rev ->
++            require(rev in 0..99) { "moko.revision must be in 0..99, got $rev" }
++          },
++      updatesChannel =
++        properties.getProperty("app.updates_channel", "")
++          .trim()
++          .trimStart('@')
++          .ifEmpty { Telegram.UPDATES_CHANNEL },
+       nativeLibraryVersion =
+         version.getProperty("version.jni"),
+       leveldbVersion =

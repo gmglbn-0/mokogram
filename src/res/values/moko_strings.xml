@@ -195,4 +195,6 @@
     <string name="moko_whisper_model_remove">Remove custom model</string>
     <string name="moko_whisper_clear_cache">Clear local transcript cache</string>
     <string name="moko_whisper_clear_cache_done">Local transcript cache cleared</string>
+
+    <string name="moko_ota_up_to_date">Mokogram is up to date</string>
 </resources>

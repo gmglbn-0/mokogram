@@ -41,6 +41,7 @@
     <item name="moko_btn_downloads" type="id" />
     <item name="moko_btn_bot_login" type="id" />
     <item name="moko_btn_about" type="id" />
+    <item name="moko_btn_check_updates" type="id" />
     <item name="moko_btn_reset" type="id" />
 
     <item name="moko_btn_drawer_contacts" type="id" />

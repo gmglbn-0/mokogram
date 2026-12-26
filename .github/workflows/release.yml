@@ -136,6 +136,15 @@ jobs:
             GOOGLE_SERVICES_LINE="google_services.file=$WORKTREE/google-services.json"
           fi
 
+          RELEASE_TAG="${{ inputs.tag || github.ref_name }}"
+          MOKO_REVISION=""
+          if [[ "$RELEASE_TAG" =~ -moko\.([0-9]+) ]]; then
+            MOKO_REVISION="${BASH_REMATCH[1]}"
+          elif [ -f moko-revision ]; then
+            MOKO_REVISION="$(tr -d '[:space:]' < moko-revision)"
+          fi
+          MOKO_REVISION="${MOKO_REVISION:-0}"
+
           cat > "$WORKTREE/local.properties" <<EOF
           sdk.dir=$ANDROID_HOME
           rust.dir=$HOME/.rustup
@@ -143,6 +152,10 @@ jobs:
           $GOOGLE_SERVICES_LINE
           app.id=dev.mokogram.app
           app.name=Mokogram
+          app.updates_channel=mokogramCI
+          app.download_url=https://github.com/gmglbn-0/mokogram/releases
+          app.sources_url=https://github.com/gmglbn-0/mokogram
+          moko.revision=$MOKO_REVISION
           telegram.api_id=${TELEGRAM_API_ID:-94575}
           telegram.api_hash=${TELEGRAM_API_HASH:-a3406de8d171bb422bb6ddf3bbd800e2}
           tgx.extension=none
