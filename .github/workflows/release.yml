@@ -65,8 +65,14 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Install native build tools (nasm)
-        run: sudo apt-get update && sudo apt-get install -y nasm
+      - name: Install native build tools (nasm) and enable 8G swap
+        run: |
+          sudo apt-get update && sudo apt-get install -y nasm
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
 
       - run: pnpm install --frozen-lockfile || pnpm install
 
@@ -166,7 +172,13 @@ jobs:
             EXTRA_ARGS="-PuseLegacyNdk=true"
           fi
 
-          (cd "$WORKTREE" && ./gradlew ":app:assemble${{ matrix.task_flavor }}${BUILD_VARIANT}" $EXTRA_ARGS)
+          (cd "$WORKTREE" && ./gradlew \
+            ":app:assemble${{ matrix.task_flavor }}${BUILD_VARIANT}" \
+            $EXTRA_ARGS \
+            --no-daemon \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx6G -XX:MaxMetaspaceSize=1G -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvm.options="-Xmx3G")
 
           mkdir -p "$RUNNER_TEMP/apks"
           cp "$WORKTREE/app/build/outputs/apk/${{ matrix.flavor }}/${BUILD_DIR}"/*.apk "$RUNNER_TEMP/apks/"
