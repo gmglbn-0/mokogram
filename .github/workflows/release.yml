@@ -65,13 +65,13 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Install native build tools (nasm) and enable 8G swap
+      - name: Install native build tools (nasm) and enable extra 8G swap
         run: |
           sudo apt-get update && sudo apt-get install -y nasm
-          sudo fallocate -l 8G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo fallocate -l 8G /swapfile2
+          sudo chmod 600 /swapfile2
+          sudo mkswap /swapfile2
+          sudo swapon /swapfile2
           free -h
 
       - run: pnpm install --frozen-lockfile || pnpm install
