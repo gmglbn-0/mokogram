@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 21:39:07 +0400
+Subject: feature: use Mokogram title and logo on onboarding screen
+
+---
+ .../challegram/ui/IntroController.java        | 30 ++++++++++++++-----
+ 1 file changed, 23 insertions(+), 7 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/IntroController.java b/app/src/main/java/org/thunderdog/challegram/ui/IntroController.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/ui/IntroController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/IntroController.java
+@@ -91,6 +91,7 @@ import javax.microedition.khronos.egl.EGLContext;
+ import javax.microedition.khronos.egl.EGLDisplay;
+ import javax.microedition.khronos.opengles.GL10;
+ 
++import dev.mokogram.MokoIntroBranding;
+ import me.vkryl.android.AnimatorUtils;
+ import me.vkryl.android.animator.BoolAnimator;
+ import me.vkryl.android.animator.FactorAnimator;
+@@ -1152,6 +1153,9 @@ public class IntroController extends ViewController<Void> implements GLSurfaceVi
+   private BoolAnimator progressAnimator, continueAnimator;
+ 
+   public String getString (int resId) {
++    if (resId == R.string.Page1Title) {
++      return MokoIntroBranding.getPage1Title();
++    }
+     return Lang.getString(displayLanguage.packInfo, resId);
+   }
+ 
+@@ -1797,7 +1801,7 @@ public class IntroController extends ViewController<Void> implements GLSurfaceVi
+   // Renderer
+ 
+   private final SparseArrayCompat<Bitmap> icons = new SparseArrayCompat<>(23);
+-  private final SparseArrayCompat<Bitmap> iconsSpecial = new SparseArrayCompat<>(2);
++  private final SparseArrayCompat<Bitmap> iconsSpecial = new SparseArrayCompat<>(3);
+ 
+   private Bitmap getTextureBitmap (@DrawableRes int iconRes) {
+     Bitmap bitmap;
+@@ -1902,20 +1906,32 @@ public class IntroController extends ViewController<Void> implements GLSurfaceVi
+     synchronized (icons) {
+       bitmap = iconsSpecial.get(0);
+     }
+-    if (bitmap != null) {
++    if (bitmap != null && !bitmap.isRecycled()) {
+       return bitmap;
+     }
+     int size = Screen.dp(220f);
+-    bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+-    Canvas c = new Canvas(bitmap);
+-    c.drawCircle(bitmap.getWidth() / 2, bitmap.getHeight() / 2, bitmap.getWidth() / 2, Paints.fillingPaint(0xff35a6de));
+-    U.recycle(c);
++    bitmap = MokoIntroBranding.createSphereBitmap(size);
+     synchronized (icons) {
+       iconsSpecial.put(0, bitmap);
+     }
+     return bitmap;
+   }
+ 
++  private Bitmap getLogoBitmap () {
++    Bitmap bitmap;
++    synchronized (icons) {
++      bitmap = iconsSpecial.get(2);
++    }
++    if (bitmap != null && !bitmap.isRecycled()) {
++      return bitmap;
++    }
++    bitmap = MokoIntroBranding.createLogoBitmap(Screen.dp(164f), Screen.dp(148f));
++    synchronized (icons) {
++      iconsSpecial.put(2, bitmap);
++    }
++    return bitmap;
++  }
++
+   private Bitmap getPowerfulMask () {
+     Bitmap bitmap;
+     synchronized (icons) {
+@@ -1958,7 +1974,7 @@ public class IntroController extends ViewController<Void> implements GLSurfaceVi
+ 
+     N.setTelegramTextures(
+       loadTexture(gl, getSphereBitmap()),
+-      loadTexture(gl, R.drawable.intro_tg_plane)
++      loadTexture(gl, getLogoBitmap())
+     );
+ 
+     N.setPowerfulTextures(
