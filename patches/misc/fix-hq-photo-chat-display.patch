@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 19:23:14 +0400
+Subject: misc: fix HQ photos showing blurred or blank in chat
+
+---
+ .../java/org/thunderdog/challegram/data/MediaWrapper.java   | 6 +++++-
+ .../java/org/thunderdog/challegram/loader/ImageCache.java   | 5 ++++-
+ 2 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/java/org/thunderdog/challegram/data/MediaWrapper.java b/app/src/main/java/org/thunderdog/challegram/data/MediaWrapper.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/data/MediaWrapper.java
++++ b/app/src/main/java/org/thunderdog/challegram/data/MediaWrapper.java
+@@ -961,7 +961,11 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
+   }
+ 
+   public boolean setImageScaling (int size) {
+-    size = Math.min(MAX_BITMAP_SIZE, size);
++    if (size <= 0) {
++      size = Math.max(contentWidth, contentHeight) > MAX_BITMAP_SIZE ? MAX_BITMAP_SIZE : 0;
++    } else {
++      size = Math.min(MAX_BITMAP_SIZE, size);
++    }
+     if (targetImageFile != null && targetImageFile.getSize() != size) {
+       targetImageFile.setSize(size);
+       return showImage();
+diff --git a/app/src/main/java/org/thunderdog/challegram/loader/ImageCache.java b/app/src/main/java/org/thunderdog/challegram/loader/ImageCache.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/loader/ImageCache.java
++++ b/app/src/main/java/org/thunderdog/challegram/loader/ImageCache.java
+@@ -250,7 +250,10 @@ public class ImageCache {
+         keys.add(key);
+       }
+     }
+-    memcache.put(key, new CachedBitmap(bitmap));
++    CachedBitmap cachedBitmap = new CachedBitmap(bitmap);
++    if (cachedBitmap.size <= memcache.maxSize()) {
++      memcache.put(key, cachedBitmap);
++    }
+   }
+ 
+   public Bitmap getBitmap (ImageFile file) {
