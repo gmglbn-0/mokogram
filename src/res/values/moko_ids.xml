@@ -36,6 +36,7 @@
     <item name="moko_btn_predictive_back" type="id" />
     <item name="moko_btn_vpn_bypass" type="id" />
     <item name="moko_btn_background_connection" type="id" />
+    <item name="moko_btn_battery_optimization" type="id" />
     <item name="moko_btn_disable_silent_pin_notifications" type="id" />
     <item name="moko_btn_drawer_settings" type="id" />
     <item name="moko_btn_downloads" type="id" />

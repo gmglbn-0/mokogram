@@ -32,3 +32,4 @@ misc/no-fcm-experimental-error.patch
 feature/ota-updates.patch
 misc/fix-hq-photo-chat-display.patch
 feature/onboarding-branding.patch
+feature/background-service.patch

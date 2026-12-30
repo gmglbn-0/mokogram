@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mokogram <mokogram@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 19:21:42 +0400
+Subject: feature: persistent foreground service for background notifications
+
+---
+ app/src/main/AndroidManifest.xml              | 22 ++++++++++++++++
+ .../thunderdog/challegram/BaseApplication.kt  |  1 +
+ .../thunderdog/challegram/telegram/Tdlib.java |  5 +++-
+ .../challegram/telegram/TdlibManager.java     | 25 +++++++++++++++++++
+ 4 files changed, 52 insertions(+), 1 deletion(-)
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 0000000..0000000 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -75,6 +75,7 @@
+     tools:ignore="ProtectedPermissions" />
+   <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
++  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+   <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+   <uses-permission android:name="android.permission.BLUETOOTH" />
+@@ -194,6 +195,27 @@
+       </intent-filter>
+     </service>
+ 
++    <service
++      android:name="dev.mokogram.MokoBackgroundService"
++      android:enabled="true"
++      android:exported="false"
++      android:foregroundServiceType="specialUse"
++      android:stopWithTask="false">
++      <property
++        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
++        android:value="Keeps a persistent TDLib connection alive in the background so the user receives real-time message notifications without Firebase Cloud Messaging." />
++    </service>
++
++    <receiver
++      android:name="dev.mokogram.MokoBootReceiver"
++      android:enabled="true"
++      android:exported="false">
++      <intent-filter>
++        <action android:name="android.intent.action.BOOT_COMPLETED" />
++        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
++      </intent-filter>
++    </receiver>
++
+     <provider
+       android:name="org.thunderdog.challegram.sync.StubProvider"
+       android:authorities="${applicationId}.sync.provider"
+diff --git a/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt b/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt
++++ b/app/src/main/java/org/thunderdog/challegram/BaseApplication.kt
+@@ -62,6 +62,7 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
+ 
+     AppContext.init(applicationContext)
+     dev.mokogram.MokoVpnBypass.init(applicationContext)
++    dev.mokogram.MokoBackgroundService.sync(applicationContext)
+ 
+     if (!BuildConfig.EXPERIMENTAL) {
+       val deviceTokenRetriever = DeviceTokenRetrieverInstance.get()
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/Tdlib.java
+@@ -922,7 +922,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
+     }
+   }
+ 
+-  private boolean checkKeepAlive () {
++  boolean checkKeepAlive () {
+     boolean keepAlive = havePendingNotifications || hasUnprocessedPushes || dev.mokogram.MokoPrefs.isBackgroundConnectionEnabled(org.thunderdog.challegram.unsorted.AppContext.get());
+     if (this.keepAlive != keepAlive) {
+       this.keepAlive = keepAlive;
+@@ -6777,6 +6777,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
+   }
+ 
+   private boolean canProcessPushWithoutNetwork () {
++    if (dev.mokogram.MokoPrefs.isBackgroundConnectionEnabled(org.thunderdog.challegram.unsorted.AppContext.get())) {
++      return false;
++    }
+     // A failed push or a log out owes work that needs the server
+     final TdlibAccount account = account();
+     if (networkReferenceCount > 0 || hasUnprocessedPushes || isLoggingOut ||
+diff --git a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java
+index 0000000..0000000 100644
+--- a/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java
++++ b/app/src/main/java/org/thunderdog/challegram/telegram/TdlibManager.java
+@@ -451,6 +451,9 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
+   @Override
+   @UiThread
+   public void onUiStateChanged (int newState) {
++    if (newState == UI.State.RESUMED) {
++      dev.mokogram.MokoBackgroundService.sync(AppContext.get());
++    }
+     if (newState == UI.State.PAUSED) {
+       // The process may be killed in background before TDLib leaves the proxy
+       for (TdlibAccount account : accounts) {
+@@ -1499,6 +1502,28 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
+     }
+   }
+ 
++  public void refreshBackgroundKeepAlive (boolean enabled) {
++    for (TdlibAccount account : accounts) {
++      if (account.isService() || account.isUnauthorized() || account.isLoggingOut()) {
++        continue;
++      }
++      if (enabled) {
++        account.launch(true);
++        if (account.hasTdlib(true)) {
++          Tdlib tdlib = account.tdlib();
++          tdlib.wakeUp();
++          tdlib.giveNetwork("moko_background_service");
++          tdlib.checkKeepAlive();
++          tdlib.checkPauseTimeout();
++        }
++      } else if (account.hasTdlib(true)) {
++        Tdlib tdlib = account.tdlib();
++        tdlib.checkKeepAlive();
++        tdlib.checkPauseTimeout();
++      }
++    }
++  }
++
+   void setDeviceRegistered (int accountId, boolean isRegistered) {
+     TdlibAccount account = account(accountId);
+     if (account.setDeviceRegistered(isRegistered)) {

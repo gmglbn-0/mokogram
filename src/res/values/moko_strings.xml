@@ -66,7 +66,14 @@
     <string name="moko_pref_vpn_bypass">Auto-bypass proxy on VPN</string>
     <string name="moko_pref_vpn_bypass_note">Automatically disables Telegram proxy while a system VPN is active and restores it when disconnected.</string>
     <string name="moko_pref_background_connection">Keep background connection alive</string>
-    <string name="moko_pref_background_connection_note">Keeps TDLib connected in the background when push notifications are unavailable or delayed.</string>
+    <string name="moko_pref_background_connection_note">Runs a lightweight silent foreground service to keep TDLib connected when the app is closed, enabling real-time notifications without FCM. You can hide its notification in Android notification settings.</string>
+    <string name="moko_pref_battery_optimization">Battery optimization</string>
+    <string name="moko_battery_unrestricted">Unrestricted</string>
+    <string name="moko_battery_optimized">Optimized (tap to exempt)</string>
+    <string name="moko_bg_channel_name">Background connection</string>
+    <string name="moko_bg_channel_desc">Keeps Mokogram connected in the background for instant notifications without FCM.</string>
+    <string name="moko_bg_notif_title">Mokogram</string>
+    <string name="moko_bg_notif_text">Background connection is active</string>
     <string name="moko_pref_disable_silent_pin_notifications">Disable silent pin notifications</string>
     <string name="moko_pref_disable_silent_pin_notifications_note">Suppresses notifications for messages pinned silently (without notifying all members).</string>
     <string name="moko_pref_drawer_settings">Customize navigation drawer</string>

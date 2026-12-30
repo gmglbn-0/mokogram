@@ -3,6 +3,7 @@ package dev.mokogram.ui
 import android.content.Context
 import android.view.View
 import android.widget.Toast
+import dev.mokogram.MokoBackgroundService
 import dev.mokogram.MokoChannelBar
 import dev.mokogram.MokoPrefs
 import dev.mokogram.MokoSwipeActions
@@ -161,6 +162,12 @@ class MokoSettingsCategoryController(
           R.id.moko_btn_background_connection -> {
             view.toggler.setRadioEnabled(MokoPrefs.isBackgroundConnectionEnabled(context), isUpdate)
           }
+          R.id.moko_btn_battery_optimization -> {
+            val unrestricted = MokoBackgroundService.isIgnoringBatteryOptimizations(context)
+            view.setData(
+              if (unrestricted) R.string.moko_battery_unrestricted else R.string.moko_battery_optimized
+            )
+          }
         }
       }
     }
@@ -247,6 +254,8 @@ class MokoSettingsCategoryController(
       ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_vpn_bypass_note),
       ListItem(ListItem.TYPE_SHADOW_TOP),
       ListItem(ListItem.TYPE_RADIO_SETTING, R.id.moko_btn_background_connection, 0, R.string.moko_pref_background_connection),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_battery_optimization, 0, R.string.moko_pref_battery_optimization),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
       ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.moko_pref_background_connection_note),
     )
@@ -320,6 +329,7 @@ class MokoSettingsCategoryController(
         adapter.updateValuedSettingById(R.id.moko_btn_transcription)
       }
       Category.LINKS_PRIVACY -> adapter.updateValuedSettingById(R.id.moko_btn_web_preview_replacements)
+      Category.NOTIFICATIONS_NETWORK -> adapter.updateValuedSettingById(R.id.moko_btn_battery_optimization)
       else -> Unit
     }
   }
@@ -465,6 +475,9 @@ class MokoSettingsCategoryController(
       }
       R.id.moko_btn_background_connection -> {
         MokoPrefs.setBackgroundConnectionEnabled(context, adapter.toggleView(v))
+      }
+      R.id.moko_btn_battery_optimization -> {
+        MokoBackgroundService.requestIgnoreBatteryOptimizations(context)
       }
     }
   }

@@ -192,11 +192,12 @@ object MokoPrefs {
 
   @JvmStatic
   fun isBackgroundConnectionEnabled(context: Context): Boolean =
-    prefs(context).getBoolean(KEY_BACKGROUND_CONNECTION, false)
+    prefs(context).getBoolean(KEY_BACKGROUND_CONNECTION, true)
 
   @JvmStatic
   fun setBackgroundConnectionEnabled(context: Context, enabled: Boolean) {
     prefs(context).edit().putBoolean(KEY_BACKGROUND_CONNECTION, enabled).apply()
+    MokoBackgroundService.sync(context)
   }
 
   @JvmStatic
@@ -514,6 +515,7 @@ object MokoPrefs {
   fun resetAll(context: Context) {
     prefs(context).edit().clear().apply()
     MokoVpnBypass.refresh(context)
+    MokoBackgroundService.sync(context)
     MokoSwipeActions.bumpGeneration()
     MokoChannelBar.bumpGeneration()
   }
