@@ -13,7 +13,6 @@ import org.thunderdog.challegram.data.TD
 import org.thunderdog.challegram.telegram.Tdlib
 import org.thunderdog.challegram.telegram.TdlibManager
 import org.thunderdog.challegram.unsorted.Settings
-import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -539,7 +538,7 @@ object MokoBackupManager {
   }
 
   private fun splitUtf8Chunks(text: String, maxBytes: Int): List<String> {
-    if (text.toByteArray(StandardCharsets.UTF_8).size <= maxBytes) {
+    if (text.toByteArray(Charsets.UTF_8).size <= maxBytes) {
       return listOf(text)
     }
     val chunks = mutableListOf<String>()
@@ -550,7 +549,7 @@ object MokoBackupManager {
       val cp = text.codePointAt(i)
       val charCount = Character.charCount(cp)
       val piece = text.substring(i, i + charCount)
-      val pieceBytes = piece.toByteArray(StandardCharsets.UTF_8).size
+      val pieceBytes = piece.toByteArray(Charsets.UTF_8).size
       if (currentBytes + pieceBytes > maxBytes && current.isNotEmpty()) {
         chunks.add(current.toString())
         current.setLength(0)

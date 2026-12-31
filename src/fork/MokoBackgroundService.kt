@@ -15,7 +15,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import org.thunderdog.challegram.Log
 import org.thunderdog.challegram.MainActivity
@@ -75,7 +74,12 @@ class MokoBackgroundService : Service() {
     isRunning = false
     super.onDestroy()
     try {
-      ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+      } else {
+        @Suppress("DEPRECATION")
+        stopForeground(true)
+      }
     } catch (_: Throwable) {
     }
   }
@@ -83,12 +87,11 @@ class MokoBackgroundService : Service() {
   private fun startForegroundCompat() {
     ensureChannel(this)
     val notification = buildNotification(this)
-    val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     } else {
-      0
+      startForeground(NOTIFICATION_ID, notification)
     }
-    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
   }
 
   companion object {

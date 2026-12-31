@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.widget.Toast
 import dev.mokogram.MokoBackupManager
@@ -19,7 +20,6 @@ import org.thunderdog.challegram.ui.ListItem
 import org.thunderdog.challegram.ui.RecyclerViewController
 import org.thunderdog.challegram.ui.SettingsAdapter
 import org.thunderdog.challegram.v.CustomRecyclerView
-import java.nio.charset.StandardCharsets
 
 /**
  * Backup & reset screen:
@@ -337,6 +337,10 @@ class MokoBackupController(context: Context, tdlib: Tdlib) :
   }
 
   private fun launchExportPicker() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT) {
+      UI.showToast("Export requires Android 4.4+", Toast.LENGTH_SHORT)
+      return
+    }
     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
       addCategory(Intent.CATEGORY_OPENABLE)
       type = "application/json"
@@ -360,7 +364,7 @@ class MokoBackupController(context: Context, tdlib: Tdlib) :
     try {
       val json = MokoBackupManager.exportToJson(context)
       context.contentResolver.openOutputStream(uri)?.use { out ->
-        out.write(json.toByteArray(StandardCharsets.UTF_8))
+        out.write(json.toByteArray(Charsets.UTF_8))
         out.flush()
       } ?: throw IllegalStateException("Unable to open output stream")
       UI.showToast(R.string.moko_backup_export_done, Toast.LENGTH_SHORT)
@@ -370,6 +374,10 @@ class MokoBackupController(context: Context, tdlib: Tdlib) :
   }
 
   private fun launchImportPicker() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT) {
+      UI.showToast("Import requires Android 4.4+", Toast.LENGTH_SHORT)
+      return
+    }
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
       addCategory(Intent.CATEGORY_OPENABLE)
       type = "*/*"
@@ -395,7 +403,7 @@ class MokoBackupController(context: Context, tdlib: Tdlib) :
   private fun confirmAndReadBackupFromUri(uri: Uri) {
     val rawJson = try {
       context.contentResolver.openInputStream(uri)?.use { input ->
-        input.readBytes().toString(StandardCharsets.UTF_8)
+        input.readBytes().toString(Charsets.UTF_8)
       } ?: throw IllegalStateException("Unable to read selected file")
     } catch (t: Throwable) {
       UI.showToast(t.message ?: "Failed to read backup file", Toast.LENGTH_SHORT)
