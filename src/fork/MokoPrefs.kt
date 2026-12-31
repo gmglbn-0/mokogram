@@ -46,6 +46,10 @@ object MokoPrefs {
   private const val KEY_WHISPER_MODEL_ID = "whisper_model_id"
   private const val KEY_WHISPER_LANGUAGE = "whisper_language"
   private const val KEY_WHISPER_CUSTOM_MODELS = "whisper_custom_models"
+  private const val KEY_CLOUD_SYNC_ENABLED = "cloud_sync_enabled"
+  private const val KEY_CLOUD_SYNC_LAST_BACKUP_AT = "cloud_sync_last_backup_at"
+
+  internal const val CLOUD_SYNC_KEY_PREFIX = "cloud_sync_"
 
   data class WebPreviewRule(val pattern: String, val replacement: String)
 
@@ -91,7 +95,7 @@ object MokoPrefs {
     "search"
   )
 
-  private fun prefs(context: Context): SharedPreferences {
+  internal fun prefs(context: Context): SharedPreferences {
     return context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
   }
 
@@ -512,11 +516,40 @@ object MokoPrefs {
   }
 
   @JvmStatic
-  fun resetAll(context: Context) {
-    prefs(context).edit().clear().apply()
+  fun isCloudSyncEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CLOUD_SYNC_ENABLED, false)
+
+  @JvmStatic
+  fun setCloudSyncEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CLOUD_SYNC_ENABLED, enabled).apply()
+  }
+
+  @JvmStatic
+  fun getCloudSyncLastBackupAt(context: Context): Long =
+    prefs(context).getLong(KEY_CLOUD_SYNC_LAST_BACKUP_AT, 0L)
+
+  @JvmStatic
+  fun setCloudSyncLastBackupAt(context: Context, timestampMs: Long) {
+    prefs(context).edit().putLong(KEY_CLOUD_SYNC_LAST_BACKUP_AT, timestampMs).apply()
+  }
+
+  @JvmStatic
+  fun notifySettingsApplied(context: Context) {
     MokoVpnBypass.refresh(context)
     MokoBackgroundService.sync(context)
     MokoSwipeActions.bumpGeneration()
     MokoChannelBar.bumpGeneration()
+  }
+
+  @JvmStatic
+  fun resetAll(context: Context) {
+    val cloudSyncEnabled = isCloudSyncEnabled(context)
+    val lastBackupAt = getCloudSyncLastBackupAt(context)
+    prefs(context).edit()
+      .clear()
+      .putBoolean(KEY_CLOUD_SYNC_ENABLED, cloudSyncEnabled)
+      .putLong(KEY_CLOUD_SYNC_LAST_BACKUP_AT, lastBackupAt)
+      .apply()
+    notifySettingsApplied(context)
   }
 }

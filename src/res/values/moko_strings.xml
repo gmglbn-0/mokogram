@@ -204,4 +204,32 @@
     <string name="moko_whisper_clear_cache_done">Local transcript cache cleared</string>
 
     <string name="moko_ota_up_to_date">Mokogram is up to date</string>
+
+    <string name="moko_backup_title">Backup &amp; reset</string>
+    <string name="moko_backup_desc">Cloud sync &amp; local JSON backup</string>
+    <string name="moko_backup_cloud_sync">Cloud sync</string>
+    <string name="moko_backup_last_backup">last backup %s</string>
+    <string name="moko_backup_not_backed_up">no cloud backup yet</string>
+    <string name="moko_backup_sync_now">Sync now</string>
+    <string name="moko_backup_syncing">Syncing…</string>
+    <string name="moko_backup_sync_done">Settings synced to Telegram Cloud</string>
+    <string name="moko_backup_restore_cloud">Restore from cloud</string>
+    <string name="moko_backup_restoring">Restoring…</string>
+    <string name="moko_backup_restore_confirm">Restore settings from cloud?</string>
+    <string name="moko_backup_restore_confirm_note">This will replace your current Mokogram settings with the cloud backup from %s.</string>
+    <string name="moko_backup_restore_action">Restore</string>
+    <string name="moko_backup_restore_done">Restored %d settings</string>
+    <string name="moko_backup_delete_cloud">Delete cloud backup</string>
+    <string name="moko_backup_delete_confirm">Delete cloud backup?</string>
+    <string name="moko_backup_delete_confirm_note">This removes your saved Mokogram settings from Telegram Cloud Storage. Local settings on this device will not be affected.</string>
+    <string name="moko_backup_delete_action">Delete</string>
+    <string name="moko_backup_delete_done">Cloud backup deleted</string>
+    <string name="moko_backup_cloud_note">Back up your settings to Telegram Cloud using Cloud Storage API. Your data is never sent to our servers.</string>
+    <string name="moko_backup_cloud_found">Cloud backup found — tap Restore from cloud to apply, or Sync now to overwrite</string>
+    <string name="moko_backup_export">Export settings</string>
+    <string name="moko_backup_export_done">Settings exported</string>
+    <string name="moko_backup_import">Import settings</string>
+    <string name="moko_backup_import_confirm">Import settings from file?</string>
+    <string name="moko_backup_import_confirm_note">This will replace your current Mokogram settings with the selected backup file.</string>
+    <string name="moko_backup_reset">Reset settings</string>
 </resources>

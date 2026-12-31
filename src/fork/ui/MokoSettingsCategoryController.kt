@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import android.widget.Toast
 import dev.mokogram.MokoBackgroundService
+import dev.mokogram.MokoBackupManager
 import dev.mokogram.MokoChannelBar
 import dev.mokogram.MokoPrefs
 import dev.mokogram.MokoSwipeActions
@@ -43,6 +44,7 @@ class MokoSettingsCategoryController(
   override fun getName(): CharSequence = Lang.getString(category.titleRes)
 
   override fun onCreateView(context: Context, recyclerView: CustomRecyclerView) {
+    MokoBackupManager.ensureAutoSyncListener(context)
     val camera2Supported = MokoRoundConfig.isCamera2Supported(context)
 
     adapter = object : SettingsAdapter(this) {

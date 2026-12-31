@@ -93,4 +93,14 @@
     <item name="moko_btn_whisper_model" type="id" />
     <item name="moko_btn_whisper_add_custom" type="id" />
     <item name="moko_btn_whisper_clear_cache" type="id" />
+
+    <!-- Backup & reset -->
+    <item name="moko_controller_backup" type="id" />
+    <item name="moko_btn_backup" type="id" />
+    <item name="moko_btn_cloud_sync" type="id" />
+    <item name="moko_btn_cloud_sync_now" type="id" />
+    <item name="moko_btn_cloud_restore" type="id" />
+    <item name="moko_btn_cloud_delete" type="id" />
+    <item name="moko_btn_export_settings" type="id" />
+    <item name="moko_btn_import_settings" type="id" />
 </resources>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.View
+import dev.mokogram.MokoBackupManager
 import dev.mokogram.MokoConfig
 import dev.mokogram.MokoPrefs
 import dev.mokogram.round.MokoRoundConfig
@@ -36,6 +37,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
   override fun getName(): CharSequence = Lang.getString(R.string.moko_settings_title)
 
   override fun onCreateView(context: Context, recyclerView: CustomRecyclerView) {
+    MokoBackupManager.ensureAutoSyncListener(context)
     adapter = object : SettingsAdapter(this) {
       override fun setValuedSetting(item: ListItem, view: SettingView, isUpdate: Boolean) {
         when (item.id) {
@@ -45,6 +47,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
           R.id.moko_cat_links_privacy -> view.setData(buildLinksPrivacySummary())
           R.id.moko_cat_notifications_network -> view.setData(buildNotificationsNetworkSummary())
           R.id.moko_btn_downloads -> view.setData(Lang.getString(R.string.moko_downloads_desc))
+          R.id.moko_btn_backup -> view.setData(buildBackupSummary())
           R.id.moko_btn_about -> view.setData("v${resolveInstalledVersionName()} · ${MokoConfig.APP_ID}")
           R.id.moko_btn_check_updates -> bindUpdateRow(view, isUpdate)
           R.id.moko_btn_github -> view.setData(MokoConfig.GITHUB_REPO)
@@ -69,6 +72,8 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_tools),
       ListItem(ListItem.TYPE_SHADOW_TOP),
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_downloads, R.drawable.baseline_file_download_24, R.string.moko_downloads_title),
+      ListItem(ListItem.TYPE_SEPARATOR),
+      ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_backup, R.drawable.baseline_cloud_download_24, R.string.moko_backup_title),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
 
       ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.moko_section_about),
@@ -78,8 +83,6 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_check_updates, R.drawable.baseline_system_update_24, R.string.CheckForUpdates),
       ListItem(ListItem.TYPE_SEPARATOR),
       ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.moko_btn_github, R.drawable.baseline_github_24, R.string.moko_about_github),
-      ListItem(ListItem.TYPE_SEPARATOR),
-      ListItem(ListItem.TYPE_SETTING, R.id.moko_btn_reset, R.drawable.baseline_undo_24, R.string.moko_reset_prefs),
       ListItem(ListItem.TYPE_SHADOW_BOTTOM),
     )
 
@@ -105,6 +108,7 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
     adapter.updateValuedSettingById(R.id.moko_cat_media)
     adapter.updateValuedSettingById(R.id.moko_cat_links_privacy)
     adapter.updateValuedSettingById(R.id.moko_cat_notifications_network)
+    adapter.updateValuedSettingById(R.id.moko_btn_backup)
   }
 
   override fun onClick(v: View) {
@@ -127,6 +131,9 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       R.id.moko_btn_downloads -> {
         navigateTo(MokoDownloadsController(context, tdlib))
       }
+      R.id.moko_btn_backup -> {
+        navigateTo(MokoBackupController(context, tdlib))
+      }
       R.id.moko_btn_check_updates -> {
         val updater = context().appUpdater()
         when (updater.state()) {
@@ -140,9 +147,6 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
       }
       R.id.moko_btn_github -> {
         tdlib.ui().openUrl(this, MokoConfig.GITHUB_URL, TdlibUi.UrlOpenParameters().disableInstantView())
-      }
-      R.id.moko_btn_reset -> {
-        showResetConfirmation()
       }
     }
   }
@@ -209,28 +213,15 @@ class MokoSettingsController(context: Context, tdlib: Tdlib) :
     adapter.updateValuedSettingById(R.id.moko_btn_check_updates)
   }
 
-  private fun showResetConfirmation() {
-    val options = Options.Builder()
-      .title(Lang.getString(R.string.moko_reset_prefs_confirm))
-      .info(Lang.getString(R.string.moko_reset_prefs_confirm_note))
-      .item(
-        OptionItem(
-          R.id.btn_done,
-          Lang.getString(R.string.moko_reset_prefs_action),
-          OptionColor.RED,
-          R.drawable.baseline_undo_24
-        )
-      )
-      .cancelItem()
-      .build()
-
-    showOptions(options) { _, id ->
-      if (id == R.id.btn_done) {
-        MokoPrefs.resetAll(context)
-        refreshCategorySummaries()
-        UI.showToast(R.string.moko_reset_prefs_done, 0)
-      }
-      true
+  private fun buildBackupSummary(): String {
+    if (!MokoPrefs.isCloudSyncEnabled(context)) {
+      return Lang.getString(R.string.moko_backup_desc)
+    }
+    val lastAt = MokoPrefs.getCloudSyncLastBackupAt(context)
+    return if (lastAt > 0L) {
+      "Cloud sync · ${MokoBackupManager.formatTimestamp(lastAt)}"
+    } else {
+      "Cloud sync on"
     }
   }
 

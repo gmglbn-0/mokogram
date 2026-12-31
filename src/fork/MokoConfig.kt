@@ -11,4 +11,5 @@ object MokoConfig {
   const val GITHUB_REPO = "gmglbn-0/mokogram"
   const val GITHUB_URL = "https://github.com/gmglbn-0/mokogram"
   const val UPDATES_CHANNEL = "mokogramCI"
+  const val CLOUD_BACKUP_BOT = "MissRose_bot"
 }
